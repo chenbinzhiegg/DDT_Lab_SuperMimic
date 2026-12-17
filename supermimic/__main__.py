@@ -21,6 +21,7 @@ def parse():
         p.add_argument("--"+k, type=int, default=v)
     p.add_argument("--noise", type=float, default=.12)
     p.add_argument("--gui", action="store_true")
+    p.add_argument("--legacy-flat", action="store_true", help="仅用于复查旧平地 DCMotor 基线")
     p.add_argument("--device")
     a = p.parse_args()
     if min(a.envs, a.steps, a.rounds, a.updates, a.horizon, a.batch, a.width, a.replay) <= 0:
@@ -102,6 +103,8 @@ def run(a, lab):
             dtrain, dval = split(d)
         if lab or i == 0:
             train = Windows(dtrain, a.horizon)
+            if a.mode == "eval":
+                torch.manual_seed(a.seed)
             val = Windows(dval, a.horizon).sample(a.batch, a.device)
             log(round=i, phase="before", **stats, **evaluate(m, val))
         if a.mode == "eval":

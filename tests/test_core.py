@@ -1,6 +1,6 @@
 import unittest
 import torch
-from supermimic.core import Agent, Windows, improve, split, update
+from supermimic.core import Agent, Windows, evaluate, reward, improve, split, update
 from supermimic.lesson import synthetic
 from supermimic.__main__ import score
 
@@ -45,6 +45,24 @@ class TrainingTests(unittest.TestCase):
         for old, new in zip(w, m.world.parameters()):
             self.assertTrue(torch.equal(old, new))
 
+    def test_reward_through_frozen_world(self):
+        s, a, _, goal = Windows(self.d, 4).sample(10, "cpu")
+        self.m.world.requires_grad_(False)
+        a.requires_grad_()
+        pred = self.m.rollout(s[:, 0], a)
+        # 末步动作惩罚无法直接影响首步，只能通过预测状态回传。
+        loss = reward(pred[:, -1], a[:, -1], goal[:, 0]).mean()
+        grad = torch.autograd.grad(loss, a)[0]
+        self.assertTrue(grad.isfinite().all())
+        self.assertGreater(grad[:, 0].abs().sum().item(), 0)
+
+    def test_horizons(self):
+        for h in (1, 3, 8, 10):
+            batch = Windows(self.d, h).sample(4, "cpu")
+            keys = evaluate(self.m, batch)
+            self.assertEqual({int(k.split("_")[-1]) for k in keys},
+                             {1, h} | {i for i in (5, 8, 10) if i <= h})
+
     def test_fit(self):
         m = self.m
         opt = torch.optim.Adam(m.world.parameters(), lr=.003)
@@ -77,12 +95,15 @@ class AdapterTests(unittest.TestCase):
                       command_manager=NS(get_command=lambda name: xyz))
         self.assertEqual(lab.state()[0, 10:16].tolist(), [7, 6, 5, 3, 2, 1])
         self.assertEqual(lab.state()[0, 22:].tolist(), [4, 0])
+        term = torch.zeros(2, dtype=torch.bool)
         def step(a):
             q.add_(1)
-            return {"policy": xyz}, None, torch.tensor([False, True]), torch.zeros(2).bool(), {}
+            term[1].logical_not_()
+            return {"policy": xyz}, None, term, torch.tensor([False, True]), {}
         lab.env = NS(step=step)
         d = lab.collect(Agent(16), 3, 0)
         self.assertEqual(d["s"].shape, (2, 3, 24))
         self.assertEqual(d["s"][0, :, 10].tolist(), [7, 8, 9])
         self.assertEqual(d["next"][0, :, 10].tolist(), [8, 9, 10])
         self.assertTrue(d["done"][1].all())
+        self.assertEqual(d["term"][1].tolist(), [True, False, True])

@@ -124,5 +124,5 @@ def evaluate(m, batch):
     s, a, y, _ = batch
     error = (m.rollout(s[:, 0], a)-y).abs()
     return {f"{key}_mae_{i+1}": error[:, i, j].mean().item()
-            for i in sorted({0, a.size(1)-1})
+            for i in sorted({0, 4, 7, 9, a.size(1)-1}) if i < a.size(1)
             for key, j in (("vx", 0), ("yaw_rate", 5), ("height", 9), ("wheel_L", 22))}

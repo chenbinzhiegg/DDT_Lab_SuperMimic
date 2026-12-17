@@ -21,11 +21,11 @@ def plot(folder):
         label = "Held-out data"
     else:
         raise ValueError("请选择 demo、world 或 policy 的实验目录")
-    ck = torch.load(folder/"last.pt", map_location="cpu", weights_only=True)
+    ck = torch.load(cfg["resume"] if cfg["mode"] == "eval" else folder/"last.pt", map_location="cpu", weights_only=True)
     m = Agent(ck["width"])
     m.load_state_dict(ck["model"])
-    torch.manual_seed(123)
-    s, a, y, _ = Windows(split(data)[1], cfg["horizon"]).sample(256, "cpu")
+    torch.manual_seed(cfg["seed"])
+    s, a, y, _ = Windows(split(data)[1], cfg["horizon"]).sample(cfg["batch"], "cpu")
     pred = m.rollout(s[:, 0], a)
     fig, axes = plt.subplots(2, 2, figsize=(10, 6), layout="constrained")
     fig.suptitle(label+"   /   Open-loop prediction")
@@ -39,6 +39,16 @@ def plot(folder):
     axes[0, 0].legend()
     fig.savefig(folder/"prediction.png", dpi=150)
     print(folder/"prediction.png")
+    plt.close(fig)
+    fig, axes = plt.subplots(2, 2, figsize=(10, 6), layout="constrained")
+    fig.suptitle(label+"   /   Mean absolute error")
+    for ax, j, title in zip(axes.flat, (0, 5, 9, 22),
+                            ("Forward speed (m/s)", "Yaw rate (rad/s)", "Height (m)", "Left wheel (rad/s)")):
+        ax.plot(t, (pred-y).abs().mean(0)[:, j], "o-", color="#057c78")
+        ax.set(title=title, xlabel="Steps ahead", ylim=(0, None))
+        ax.grid(alpha=.18)
+    fig.savefig(folder/"mae.png", dpi=150)
+    plt.close(fig)
 
 
 if __name__ == "__main__":

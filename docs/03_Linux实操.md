@@ -9,8 +9,7 @@
 ```bash
 conda activate env_isaaclab
 cd DDT_Lab_SuperMimic
-export DDT_MODEL_DIR="$(cd ../DDT_Lab_EGG && pwd)/ddt_ros2_control/urdfs"
-export PYTHONPATH="$PWD/source/ddt_lab:${PYTHONPATH:-}"
+source scripts/setup_env.sh
 ls "$DDT_MODEL_DIR/d1h_description/urdf/robot.urdf"
 python -c 'import torch; print(torch.__version__, torch.cuda.is_available())'
 nvidia-smi
@@ -30,6 +29,7 @@ python -m supermimic collect --envs 8 --steps 64 --out experiments/raw
 
 ```bash
 find ../DDT_Lab_EGG/logs -name '*.pt'
+# 旧 DCMotor 权重请先查阅第五课。下列命令默认使用当前高刚度执行器。
 TEACHER=/实际路径/model_3000.pt
 python -m supermimic collect --teacher "$TEACHER" --envs 32 --steps 256 --noise 0.04 --out experiments/expert
 ```

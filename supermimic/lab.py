@@ -10,9 +10,17 @@ TASK = "DDT-Velocity-Flat-D1H-v0"
 
 
 def assets():
-    path = Path(os.environ.get("DDT_MODEL_DIR", ROOT/"ddt_ros2_control/urdfs")).expanduser().resolve()
+    path = Path(os.environ.get("DDT_MODEL_DIR", ROOT.parent/"DDT_Lab_EGG/ddt_ros2_control/urdfs")).expanduser().resolve()
     if not (path/"d1h_description/urdf/robot.urdf").is_file():
         raise FileNotFoundError(f"{path} 缺少 D1H，请设置 DDT_MODEL_DIR 指向 Linux 原项目的 ddt_ros2_control/urdfs")
+    from xml.etree import ElementTree
+    urdf = path / "d1h_description/urdf/robot.urdf"
+    tree = ElementTree.parse(urdf)
+    for mesh in tree.iter("mesh"):
+        name = mesh.attrib["filename"]
+        file = path / name[10:] if name.startswith("package://") else urdf.parent / name
+        if not file.is_file():
+            raise FileNotFoundError(file)
     os.environ["DDT_MODEL_DIR"] = str(path)
 
 
@@ -23,12 +31,20 @@ class Lab:
         from isaaclab.app import AppLauncher
         self.launcher = AppLauncher(headless=not args.gui, device=args.device)
         import ddt_lab.tasks
+        if not Path(ddt_lab.__file__).resolve().is_relative_to(ROOT/"source/ddt_lab"):
+            raise ImportError(ddt_lab.__file__)
+        print("ddt_lab", ddt_lab.__file__, flush=True)
         import gymnasium as gym
         spec = gym.spec(TASK)
         cfg = spec.kwargs["env_cfg_entry_point"]()
         cfg.scene.num_envs = args.envs
         cfg.sim.device = args.device
         cfg.seed = args.seed
+        if args.legacy_flat:
+            from isaaclab.actuators import DCMotorCfg
+            cfg.scene.robot.actuators["legs"] = DCMotorCfg(
+                joint_names_expr=[".*(hip|thigh|calf)_joint"], stiffness=40., damping=1.,
+                effort_limit=80., saturation_effort=80., velocity_limit=20., friction=0.)
         cmd = cfg.commands.base_velocity
         cmd.ranges.lin_vel_y = (0., 0.)
         cmd.debug_vis = False
@@ -38,6 +54,7 @@ class Lab:
         self.ids, names = self.robot.find_joints(cfg.joint_names, preserve_order=True)
         if list(names) != list(cfg.joint_names) or self.base.action_manager.total_action_dim != 8:
             raise RuntimeError("D1H 关节顺序或动作维度不匹配")
+        print("动作", self.base.action_manager, names, flush=True)
         self.teacher = None
         if args.teacher:
             from ddt_lab.algorithms.np3o import IsaacLabNP3OWrapper, OnConstraintPolicyRunner
@@ -48,6 +65,8 @@ class Lab:
             runner.load(args.teacher, load_optimizer=False)
             self.teacher = runner.get_inference_policy(args.device)
         self.obs = self.env.reset(seed=args.seed)[0]["policy"]
+
+        print("policy", self.obs.shape, flush=True)
 
     def state(self):
         d = self.robot.data
@@ -68,7 +87,7 @@ class Lab:
                 a = a + torch.randn_like(a)*noise*m.limit
             obs, _, term, timeout, _ = self.env.step(a)
             self.obs = obs["policy"]
-            rows.append((s, a, self.state(), goal, term | timeout, term))
+            rows.append((s, a, self.state(), goal, term | timeout, term.clone()))
         return {k: torch.stack(v, 1).cpu() for k, v in
                 zip(("s", "a", "next", "goal", "done", "term"), zip(*rows))}
 

@@ -9,9 +9,9 @@ def compare(folders):
     print("run\tseed\tvx MAE\tyaw MAE\tterminations/1k")
     for folder in folders:
         cfg = json.loads((folder/"config.json").read_text())
-        sig = (cfg["envs"], cfg["steps"], cfg["seed"])
+        sig = (cfg["envs"], cfg["steps"], cfg["seed"], cfg.get("legacy_flat", False))
         if cfg["mode"] != "play" or signature not in (None, sig):
-            raise ValueError("需使用相同 envs、steps、seed 的 play 结果")
+            raise ValueError("需使用相同 envs、steps、seed、执行器 的 play 结果")
         signature = sig
         r = json.loads((folder/"metrics.jsonl").read_text().splitlines()[-1])
         print(f"{folder.name}\t{cfg['seed']}\t{r['vx_mae']:.4f}\t"
