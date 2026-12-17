@@ -1,0 +1,106 @@
+# D1H SuperMimic · 持续研究待办
+
+## 交接卡
+
+| 字段 | 当前内容 |
+|---|---|
+| 更新 | 2026-12-18 · Mac · 第 002 次交接 |
+| 当前目标 | 在 Linux 上复核新版 Isaac Lab 接口，再获得稳定、可重复的平地速度跟踪基线 |
+| 正在做 | 无。未启动后台训练 |
+| 下一项 | **L01**。先核对代码版本、资源与 CUDA，再执行下方 L02 小实验 |
+| 当前限制 | Mac 上已有 MuJoCo 实验。新版 Isaac 轨迹评估和文件来源检查尚未在 Linux 上验证 |
+| 版本依据 | Linux 旧版基点为 8aa8b01。交接 002 起纳入 Mac 功能与自动推送规则。以文件检查和实际 git log 为准 |
+| 接续提示 | 读取 AGENTS.md 和 AI_TODO.md，按交接卡继续 SuperMimic。先检查环境，完成可验证的任务，更新待办和实验记录。 |
+
+最终目标是让 D1H 用学到的动力学模型优化策略，逐步跟踪平地指令和障碍动作。用户希望边做边学。每次解释一个现象，指出对应代码和可复现实验。
+
+## 已知事实与边界
+
+- [x] M01　保留同级 DDT_Lab_EGG 的 NP3O 基线。Linux 旧版以 8 个环境完成采集、世界模型、BPTT、联合训练和回放。[原始报告](docs/05_Linux验证报告.md)
+- [x] M02　定位执行器差异。旧平地 Teacher 在相同 2048 步中，当前执行器终止 70 次，旧配置终止 0 次。旧腿部 DCMotor 可能出力不足，需实测，不能据此宣称算法提升。
+- [x] M03　Mac MuJoCo 完成双移线、原地转向、8 字和四种障碍。双移线加位姿反馈后，手写控制平均误差 3.74 cm，神经网络残差组 4.32 cm，学习修正尚未超过基线。[复现实验](docs/06_Mac仿真实验.md)
+- [x] M04　[四组 NPZ 示范与场景参数](docs/references/) 已记录。五级 2 cm 台阶、12 cm 平台、12 cm 栏杆、18 cm 宽浅沟在固定初态下通过。3 cm 台阶失败。障碍演示用定时动作和平衡反馈，没有学习自主选点。
+- [x] M05　Mac 已通过 16 项测试，包含示范控制重放以及重置窗口隔离。Linux 测试记录要单列跳过项。
+
+## Linux 首次接手
+
+### L01　核对环境
+
+在新仓库根目录用 Bash 执行。逐段检查输出。如果缺少新版文件，先确认分支和 Mac 端同步情况，保留两端未提交改动。
+
+```bash
+git status -sb
+git log -3 --oneline
+ls AGENTS.md AI_TODO.md supermimic/{mj,protocol,track}.py docs/references/hurdle.npz
+source scripts/setup_env.sh
+nvidia-smi
+python -c 'import sys, torch; print(sys.executable, torch.__version__); print(torch.ones(1, device="cuda"))'
+python -m unittest discover -s tests -v
+python -m supermimic --help
+```
+
+历史环境为 Ubuntu 22.04、RTX 5070 Laptop 8 GB、Isaac Sim 5.1、Isaac Lab 2.3.2、env_isaaclab。实际以检测为准。启动脚本优先使用同级 DDT_Lab_EGG/ddt_ros2_control/urdfs。若仅缺 MuJoCo，记录跳过项目，继续 Isaac 验证。
+
+### L02　新版最小闭环
+
+以下是待执行命令，不是实验结果。同一终端执行，每一步成功后再继续。输出目录不复用。随机初始策略可能很快摔倒，先排查数据质量。
+
+```bash
+RUN="experiments/linux-$(date +%Y%m%d-%H%M%S)-$$"
+echo "$RUN"
+python -m supermimic collect --backend isaac --envs 8 --steps 128 --out "$RUN/raw"
+python -m supermimic world --data "$RUN/raw/data.pt" --rounds 2 --updates 100 --batch 64 --horizon 10 --out "$RUN/wm"
+python -m supermimic eval --data "$RUN/raw/data.pt" --resume "$RUN/wm/last.pt" --batch 256 --horizon 10 --out "$RUN/eval"
+python -m supermimic.plot "$RUN/eval"
+python -m supermimic policy --data "$RUN/raw/data.pt" --resume "$RUN/wm/last.pt" --rounds 1 --updates 20 --batch 64 --out "$RUN/pi"
+python -m supermimic train --backend isaac --resume "$RUN/pi/last.pt" --envs 8 --steps 128 --rounds 2 --updates 20 --batch 64 --out "$RUN/joint"
+python -m supermimic play --backend isaac --resume "$RUN/joint/last.pt" --envs 8 --seed 71 --reference docs/media/d1h_s_reference.csv --out "$RUN/play"
+```
+
+检查导入位置是新仓库的 source/ddt_lab。查看 config.json、metrics.jsonl、track.csv、误差图以及权重旁的 .meta.json。确认数据和模型属于同一执行器，记录第 1/5/8/10 步误差、终止次数、连续有效步数和完成率。摔倒后不可将重置位置拼入同一条轨迹。即使跑完命令，完成率为零也要明确报告。若没有有效窗口，先检查终止原因，短窗口仅用于诊断。
+
+## 任务队列
+
+状态用 待办 / 进行中 / 受阻 / 完成 / 暂缓。ID 永久保留。以下验收条件是可调整的实验建议。
+
+| ID | 状态 | 任务及验收证据 |
+|---|---|---|
+| L01 | 待办 | 完成上述环境检查。记录版本、显存、资源路径、测试通过与跳过数 |
+| L02 | 待办 | 新版闭环跑通并记录指标。用错误执行器加载新权重应被拒绝。验证 play 的参考时间轴和首次重置截断 |
+| L03 | 待办 | 确认旧 Teacher 来源，分别在两种执行器上记录固定控制指令、六关节目标与实际角度、力矩、轮速、接触和存活时长。选定主实验配置并说明理由 |
+| L04 | 待办 | 在主配置采集多种速度、转向、扰动及失败数据。按独立运行或种子划分测试集，防止重复窗口泄漏。记录数据规模和指令分布 |
+| L05 | 待办 | 比较当前残差 MLP、历史输入和接触监督。每次只改一项，同批测试轨迹上报告 1/5/10/20 步误差，并与保持初始状态不变的简单预测对照 |
+| L06 | 待办 | 先检验静止和直行，再验证转向和双移线。依次测试 8、32、64 个环境的显存与吞吐。遇到频繁终止先定位原因，再扩大训练 |
+| L07 | 待办 | 比较从零、Teacher 首轮采集和 NP3O。至少三个种子，独立测试，列出速度误差、每千步终止、完成率、仿真交互、训练时间和峰值显存。单列 Teacher 成本 |
+| O01 | 待办 | Mac 可先做。读取四份 NPZ，画关节目标、实际角度、轮底高度、接触和相位图。增加高度或初速变化，保留失败样本 |
+| O02 | 待办 | 在 Isaac Lab 复建固定障碍并对齐坐标与接触判据。先测低台阶，再测平台、横栏和浅沟。记录与 MuJoCo 的差异 |
+| O03 | 待办 | 增加相位、障碍距离和高度目标，建立示范跟踪任务。用未见过的障碍位置和高度评估，通过率、触杆、落地恢复和越界分别统计 |
+| R01 | 待办 | 每个阶段将结论、失败原因和复现方式写入 docs，更新 README 索引，明确论文方法和本项目改动 |
+
+## 容易踩坑的地方
+
+1. 旧 NP3O 用 --teacher，新项目用 --resume。Teacher 路径见第五课，先确认实际文件和 params/env.yaml。旧 DCMotor 用 --legacy-flat，全程保持同一配置。
+2. 复制 PT 时带上同名 .meta.json。缺元数据先核实来源，不能为了跑通盲加 --trust-old。续训恢复网络和优化器，回放、随机数及仿真状态会重新开始。
+3. --controller feedback 与 --residual 只用于 MuJoCo。--guidance 使用额外位姿信息，单独分组。目前 --teacher 与 --reference 互斥，比较前先实现和验证一致的历史指令注入，或改用匹配的随机指令任务。
+4. 示范 NPZ 不是平地 data.pt。不要把定时动作、模型内回报、仿真通过与真机结果混写。现阶段限仿真研究。
+
+## 每次交接如何更新
+
+1. 开始时核对交接卡和实际文件，选最靠前的可执行项，标为进行中。没有 Linux 可先做 O01 或离线测试。
+2. 完成一项后补证据。失败写明触发命令、错误、已尝试办法和下一步。遇阻继续处理独立项。新任务另分配 ID，不重排旧编号。
+3. 在下方追加一条记录，更新顶部日期、设备、版本、下一项和正在运行的进程。若有训练在跑，写主机、PID、输出目录、最后轮次和如何确认进程存活，避免重复启动。
+4. 原始日志和模型可留在各自主机的 experiments 下。摘要、配置、关键指标及复现命令写入版本化文档。结束前检查 git status 与 git diff --check。按 AGENTS.md 每轮修改结束后自动提交并推送一次，核对远端提交。
+
+### 迭代记录（追加，保留历史）
+
+**001 · 2026-12-18 · Mac**　整理已有实验和复现步骤。Mac 仿真、学习对照和 16 项测试已通过，历史 Linux 结果见第五课。下一项 L01。无后台任务。
+
+**002 · 2026-12-18 · Mac**　加入每轮自动提交推送约定，整理 Mac 仿真、示范数据、视频与交接文件。Linux 接续仍从 L01 开始。无后台训练。
+
+```text
+编号 / 日期 / 主机 / 分支与提交 / 工作区改动
+任务 ID / 状态 / 做了什么
+复现命令或文档 / 随机种子 / 执行器 / 产物位置
+实测结果 / 失败或跳过 / 与基线差异
+未完成项 / 下次第一条命令 / 后台进程
+```

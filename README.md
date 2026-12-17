@@ -1,6 +1,34 @@
 # DDT_Lab_SuperMimic · 从鱼书到 D1H
 
+[AI 持续待办与 Linux 交接](AI_TODO.md) · [协作入口](AGENTS.md)
+
 先做一个实验。机器人只跳了 4 cm，目标是 10 cm。程序怎么知道该加多大力度？弄懂这一步，再看它怎么学会预测未来八步。
+
+## Mac 上的 MuJoCo 实验
+
+[四场景同步视频](docs/media/d1h-worlds.mp4) · [操作与实验报告](docs/06_Mac仿真实验.md) · [动作记录](docs/references)
+
+[![D1H 跳越横栏](docs/media/d1h-hurdle.png)](docs/media/d1h-hurdle.mp4)
+
+| [连续台阶](docs/media/d1h-stairs.mp4) | [跳上平台](docs/media/d1h-platform.mp4) | [跨栏](docs/media/d1h-hurdle.mp4) | [浅沟](docs/media/d1h-gap.mp4) |
+|---|---|---|---|
+| 每级 2 cm，共五级 | 平台高 12 cm | 栏高 12 cm | 沟宽 18 cm |
+
+在 Mac 运行 `bash run_mujoco.sh` 可重跑七项仿真。运行 `bash scripts/mj_learning.sh` 可训练一个轮速修正网络并对照手写基线。障碍演示使用定时动作和平衡反馈，不代表学习策略已自主完成越障。
+
+[双移线](docs/media/d1h-guided-feedback.mp4) · [原地转向](docs/media/d1h-mj-spin.mp4) · [8 字绕行](docs/media/d1h-mj-eight.mp4) · [3 cm 台阶失败案例](docs/media/d1h-stairs-3cm.mp4)
+
+## D1H 参考动作 · 双移线
+
+[打开 12 秒参考视频（MP4）](docs/media/d1h_s_reference.mp4) · [下载 50 Hz 指令（CSV）](docs/media/d1h_s_reference.csv) · [生成脚本](scripts/reference_s.py)
+
+[![D1H 双移线俯视目标轨迹和两条指令曲线](docs/media/d1h_s_reference.png)](docs/media/d1h_s_reference.mp4)
+
+先看橙线。第 2～4 秒左转，第 4～8 秒向右转，第 8～10 秒向左回正。第 6 秒航向角经过零，机器人此时仍在右转。绿线表示前进速度，最后一秒保持静止。图标只表示位置和朝向。
+
+这是按理想平面运动积分得到的目标。视频为 25 fps。CSV 每 20 ms 一行，第 0～599 行可依次作为 600 个控制步，最后一行记录 12 秒终点。前进速度 vx_m_s 和转向角速度 yaw_rate_rad_s 对应策略的两维目标，侧向速度为零。x_m、y_m、yaw_rad 是以起点为原点的参考位姿。训练仍使用随机指令。play 已通过 --reference 接入 CSV，MuJoCo 评估见第六课。
+
+重建时执行 `python scripts/reference_s.py`，需要 Pillow 和支持 rawvideo、libx264 的 FFmpeg。可用 FFMPEG 指定可执行文件，用 CJK_FONT 指定中文字体路径。
 
 ## 在这台 Mac 上开始
 
@@ -20,7 +48,7 @@ bash start_mac.sh
 
 ## 范围
 
-这是以 [DDT_Lab_EGG](https://github.com/chenbinzhiegg/DDT_Lab_EGG) 的 732281f1ec607b3d08b48fa4512d6b4b6f8e1706 为基础独立开发的平地速度跟踪研究原型。保留 source、scripts 和原始文档，新增 supermimic 包。原项目的 [中文安装记录](README_zh.md) 和 [英文说明](BASELINE.md) 描述 NP3O。原跳跃任务仍属于 NP3O。
+这是以 [DDT_Lab_EGG](https://github.com/chenbinzhiegg/DDT_Lab_EGG) 的 732281f1ec607b3d08b48fa4512d6b4b6f8e1706 为基础独立开发的平地速度跟踪研究原型。保留 source、scripts 和原始文档，新增 supermimic 包。原项目的 [中文安装记录](README_zh.md) 和 [英文说明](BASELINE.md) 描述 NP3O。原 Isaac Lab 跳跃任务仍属于 NP3O。
 
 借鉴 [SuperMimic 论文](https://arxiv.org/abs/2610.28480) 的短时可微推演与交替训练思想。这里使用简化的状态残差网络、速度命令、短时回报和目标价值网络。没有复现官方 G1 动捕跟踪、完整的动力学表示或论文算力结果。没有实体机部署接口。
 

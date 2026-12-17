@@ -1,0 +1,37 @@
+{
+  "task": "platform",
+  "height": 0.12,
+  "passed": true,
+  "fallen": false,
+  "touched": [
+    "floor",
+    "platform"
+  ],
+  "final_x_m": 3.294834498071051,
+  "final_v_m_s": -0.01299701794400637,
+  "peak_leg_rad_s": 14.586904235310138,
+  "peak_wheel_bottom_m": 0.22498399700627822,
+  "airborne_s": 0.386,
+  "urdf": "ce7a6894513677f3cf947735652c4cb4d6016f70bc4cc41d25a19abf520415ec",
+  "mujoco_version": "3.17.0",
+  "geometry": [
+    [
+      "platform",
+      [
+        3.41,
+        0,
+        0.06
+      ],
+      [
+        2,
+        0.8,
+        0.06
+      ],
+      [
+        0.1,
+        0.49,
+        0.6
+      ]
+    ]
+  ]
+}
