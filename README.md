@@ -1,6 +1,6 @@
 # DDT_Lab_SuperMimic · 从鱼书到 D1H
 
-[AI 持续待办与 Linux 交接](AI_TODO.md) · [协作入口](AGENTS.md)
+[训练日志 · 四项成果与视频](TRAINING_LOG.md) · [AI 持续待办与 Linux 交接](AI_TODO.md) · [协作入口](AGENTS.md)
 
 先做一个实验。机器人只跳了 4 cm，目标是 10 cm。程序怎么知道该加多大力度？弄懂这一步，再看它怎么学会预测未来八步。
 
