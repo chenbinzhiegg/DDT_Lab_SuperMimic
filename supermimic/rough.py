@@ -11,10 +11,11 @@ from torch import nn
 
 from .challenge import EGG, asset, build, fingerprint, reset, rough_control, simulate, state, terrain
 from .core import mlp, update
+from .profile import CFG
 
 # 角度代理、横滚角速度、两膝角差与角速度差。正差表示左膝更弯。
 SCALE = np.array([.06, .7, .09, 1.2])
-TEST = (.035, .045, .055, .065)
+TEST = (.035, .045, .055, CFG["heights"]["rough"])
 
 
 def observe(s):
@@ -49,7 +50,7 @@ def collect(rng, actor, count):
         m = build(obstacles=terrain("rough", h), egg=True)
         d = mj.MjData(m)
         reset(m, d)
-        d.qpos[2] = .5
+        d.qpos[2] = CFG["initial_z"]
         mj.mj_forward(m, d)
         rows = []
         noise = 0.

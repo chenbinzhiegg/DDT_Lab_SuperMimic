@@ -2,7 +2,6 @@
 # 在当前 Python 环境验证 EGG 主配置，不覆盖 Mac 示范。
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export DDT_MODEL_DIR="${DDT_MODEL_DIR:-$PWD/../DDT_Lab_EGG/ddt_ros2_control/urdfs}"
 out="experiments/challenges-$(date +%Y%m%d-%H%M%S)-$$"
 echo "$out"
 for task in high double duck rough; do

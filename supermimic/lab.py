@@ -12,28 +12,9 @@ TASK = "DDT-Velocity-Flat-D1H-v0"
 
 
 def assets():
-    path = (
-        Path(
-            os.environ.get(
-                "DDT_MODEL_DIR", ROOT.parent / "DDT_Lab_EGG/ddt_ros2_control/urdfs"
-            )
-        )
-        .expanduser()
-        .resolve()
-    )
-    if not (path / "d1h_description/urdf/robot.urdf").is_file():
-        raise FileNotFoundError(
-            f"{path} 缺少 D1H，请设置 DDT_MODEL_DIR 指向 Linux 原项目的 ddt_ros2_control/urdfs"
-        )
-    from xml.etree import ElementTree
-
-    urdf = path / "d1h_description/urdf/robot.urdf"
-    tree = ElementTree.parse(urdf)
-    for mesh in tree.iter("mesh"):
-        name = mesh.attrib["filename"]
-        file = path / name[10:] if name.startswith("package://") else urdf.parent / name
-        if not file.is_file():
-            raise FileNotFoundError(file)
+    from .profile import model_dir, verify
+    path = model_dir()
+    verify(path)
     os.environ["DDT_MODEL_DIR"] = str(path)
 
 

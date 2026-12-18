@@ -1,36 +1,25 @@
 """Portable D1H physics. Import local URDF inertias and collisions, never write to assets."""
 
-import os
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from .profile import CFG, URDF, model_dir
 
 import mujoco as mj
 import numpy as np
 
-JOINTS = [
-    f"{side}_{part}_joint"
-    for side in ("FL", "FR")
-    for part in ("hip", "thigh", "calf", "foot")
-]
-HOME = np.array([0.0, 0.8, -1.5, 0.0] * 2)
-SCALE = np.array([0.25, 0.5, 0.5, 5.0] * 2)
+JOINTS = CFG["joints"]
+HOME = np.array(CFG["home"], dtype=float)
+SCALE = np.array(CFG["scale"], dtype=float)
 LEGS = [0, 1, 2, 4, 5, 6]
-DT = 0.002
+DT = CFG["dt"]
 
 
 def asset():
-    roots = [
-        Path(__file__).resolve().parents[2] / "DDT_Lab_EGG/ddt_ros2_control/urdfs",
-        Path.home() / "Documents/GitHub/ddt_ros2_control/urdfs",
-    ]
-    if os.getenv("DDT_MODEL_DIR"):
-        roots = [Path(os.environ["DDT_MODEL_DIR"]).expanduser()]
-    for root in roots:
-        path = root / "d1h_description/urdf/robot.urdf"
-        if path.is_file():
-            return path.resolve()
-    raise FileNotFoundError("设置 DDT_MODEL_DIR 指向包含 d1h_description 的 urdfs 目录")
+    path = model_dir()/URDF
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    return path
 
 
 def build(visual=False, obstacles=(), egg=False):
@@ -131,7 +120,13 @@ def build(visual=False, obstacles=(), egg=False):
         # Isaac 的隐式执行器已包含 Kd，避免再叠加 URDF 的被动阻尼。
         m.dof_damping[6:] = 0
         m.dof_frictionloss[6:] = 0
-        m.jnt_actfrcrange[[4, 8]] = [-20, 20]
+        for i in range(8):
+            j = i % 4
+            limit = CFG["torque"][j]
+            m.jnt_actfrcrange[i+1] = m.actuator_forcerange[i] = [-limit, limit]
+            kp, kd = CFG["kp"][j], CFG["kd"][j]
+            m.actuator_gainprm[i,0] = kd if j == 3 else kp
+            m.actuator_biasprm[i,1:3] = [-kp, -kd]
         # 机器人只与场景碰撞，保留外观网格的无碰撞属性。
         robot_geom = (m.geom_bodyid != 0) & (m.geom_contype != 0)
         m.geom_contype[robot_geom] = 2

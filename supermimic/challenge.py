@@ -9,11 +9,11 @@ import numpy as np
 from .course import AMBER, BLUE, geometry
 from .mj import DT, HOME, JOINTS, LEGS, SCALE, asset, build, reset, state
 from .protocol import fingerprint
+from .profile import CFG, FILES, URDF
 
 TASKS = {"high": "跳越横栏", "double": "两级高台阶", "duck": "降身穿杆", "rough": "崎岖路面"}
-HEIGHT = dict(high=.15, double=.14, duck=.41, rough=.065)
-EGG = "2f97379aa00cb90201a2c5c79b35ef0414d0f17e0811ff37c45ccd3a07aa83ae"
-
+HEIGHT = CFG["heights"]
+EGG = FILES[URDF]
 
 def terrain(task, h):
     if not np.isfinite(h) or not 0 < h <= .8:
@@ -125,7 +125,7 @@ def verdict(task, r, touched, supported):
         failed.append("terrain")
     if task == "duck" and not (r[:,2].min() < .395 and r[-1,2] > .415):
         failed.append("crouch")
-    if r[:,13].max() > 20 or r[:,14].max() > 30:
+    if r[:,13].max() > CFG["speed"][0] or r[:,14].max() > CFG["speed"][3]:
         failed.append("speed_limit")
     if r[:,15].any():
         failed.append("body_contact")
@@ -156,7 +156,7 @@ def simulate(task, h, out=None, baseline=False, *, correction=None, layout=None,
     m = build(obstacles=obs, egg=True)
     d = mj.MjData(m)
     reset(m, d)
-    d.qpos[2] = .50
+    d.qpos[2] = CFG["initial_z"]
     mj.mj_forward(m, d)
     feet = [m.body(k+"_foot").id for k in ("FL","FR")]
     touched, rows, actions = set(), [], []
