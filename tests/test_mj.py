@@ -64,7 +64,12 @@ class PhysicsTests(unittest.TestCase):
         try:
             from supermimic.mj import asset
 
-            asset()
+            from supermimic.protocol import fingerprint
+            import json
+
+            meta = REFERENCE.parents[1] / "references/hurdle.json"
+            if fingerprint(asset()) != json.loads(meta.read_text())["urdf"]:
+                raise unittest.SkipTest("旧示范须使用与 Mac 相同的 URDF")
         except (FileNotFoundError, ModuleNotFoundError) as e:
             raise unittest.SkipTest(str(e))
 
@@ -90,11 +95,35 @@ class PhysicsTests(unittest.TestCase):
             m = build(obstacles=geometry("hurdle", 0.12))
             d = mj.MjData(m)
             reset(m, d)
-            for a in f["control"]:
+            # Mac 与 Linux 浮点误差在开环平衡系统中会放大，逐步验证所有原始转移。
+            for i, a in enumerate(f["control"]):
+                s = f["state"][i]
+                d.qpos[:] = f["qpos"][i]
+                mj.mj_forward(m, d)
+                d.qvel[:3] = d.xmat[1].reshape(3, 3) @ s[:3]
+                d.qvel[3:6] = s[3:6]
+                d.qvel[6:] = s[[16, 17, 18, 22, 19, 20, 21, 23]]
                 d.ctrl[:] = a
                 mj.mj_step(m, d, nstep=10)
                 mj.mj_forward(m, d)
-            np.testing.assert_allclose(d.qpos, f["qpos"][-1], atol=1e-4)
+                np.testing.assert_allclose(d.qpos, f["qpos"][i+1], rtol=0, atol=1e-7)
+
+    def test_local_open_loop(self):
+        from supermimic.course import geometry, simulate
+        from supermimic.mj import build, mj, np, reset
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "local"
+            simulate("hurdle", .12, folder)
+            m = build(obstacles=geometry("hurdle", .12))
+            d = mj.MjData(m)
+            reset(m, d)
+            with np.load(folder/"reference.npz") as f:
+                for a in f["control"]:
+                    d.ctrl[:] = a
+                    mj.mj_step(m, d, nstep=10)
+                    mj.mj_forward(m, d)
+                np.testing.assert_allclose(d.qpos, f["qpos"][-1], atol=1e-4)
 
     def test_feedback(self):
         from supermimic.core import Agent

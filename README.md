@@ -4,7 +4,15 @@
 
 先做一个实验。机器人只跳了 4 cm，目标是 10 cm。程序怎么知道该加多大力度？弄懂这一步，再看它怎么学会预测未来八步。
 
-## Mac 上的 MuJoCo 实验
+## Linux · D1H 六关节协调实验
+
+[第七课：实测与失败案例](docs/07_Linux四项挑战.md) · [15 cm 跨栏](docs/media/egg-high.mp4) · [两级 14 cm 台阶](docs/media/egg-double.mp4) · [净高 41 cm 穿杆](docs/media/egg-duck.mp4) · [崎岖地形](docs/media/egg-rough.mp4)
+
+[![D1H 跨栏与六关节实测角度](docs/media/egg-high.png)](docs/media/egg-high.mp4)
+
+使用同级 EGG 资产，在 Bash 中执行 `source scripts/setup_env.sh && bash scripts/challenges.sh --video`。四项使用定时动作与反馈控制，固定初态下在 MuJoCo 通过。Isaac Lab 学习策略的平地双移线完成率仍为 0/8。
+
+## Mac 上的 MuJoCo 实验（历史版本，URDF 与 EGG 不同）
 
 [四场景同步视频](docs/media/d1h-worlds.mp4) · [操作与实验报告](docs/06_Mac仿真实验.md) · [动作记录](docs/references)
 

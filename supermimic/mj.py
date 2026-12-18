@@ -33,7 +33,7 @@ def asset():
     raise FileNotFoundError("设置 DDT_MODEL_DIR 指向包含 d1h_description 的 urdfs 目录")
 
 
-def build(visual=False, obstacles=()):
+def build(visual=False, obstacles=(), egg=False):
     path = asset()
     robot = ET.parse(path).getroot()
     for link in robot.findall("link"):
@@ -127,6 +127,15 @@ def build(visual=False, obstacles=()):
     m = mj.MjModel.from_xml_string(ET.tostring(tree, encoding="unicode"))
     if m.nq != 15 or [m.joint(i).name for i in range(1, 9)] != JOINTS:
         raise ValueError("D1H URDF 关节不匹配")
+    if egg:
+        # Isaac 的隐式执行器已包含 Kd，避免再叠加 URDF 的被动阻尼。
+        m.dof_damping[6:] = 0
+        m.dof_frictionloss[6:] = 0
+        m.jnt_actfrcrange[[4, 8]] = [-20, 20]
+        # 机器人只与场景碰撞，保留外观网格的无碰撞属性。
+        robot_geom = (m.geom_bodyid != 0) & (m.geom_contype != 0)
+        m.geom_contype[robot_geom] = 2
+        m.geom_conaffinity[robot_geom] = 1
     return m
 
 
