@@ -6,7 +6,7 @@
 
 [四项同步回放 · 16 秒含慢放](docs/media/egg-learned-worlds.mp4) · [崎岖路三组对照](docs/media/egg-learning.mp4) · [早期手写控制回放](docs/media/egg-worlds.mp4)
 
-[![四项学习回放，点击打开视频](docs/media/egg-learned-worlds.png)](docs/media/egg-learned-worlds.mp4)
+[![四项学习回放，点击打开视频](docs/media/images/egg-learned-worlds.png)](docs/media/egg-learned-worlds.mp4)
 
 在 Mac 上拉取仓库后，可直接用 QuickTime 打开上面链接对应的 MP4。查看结果无需安装仿真器或下载权重。
 

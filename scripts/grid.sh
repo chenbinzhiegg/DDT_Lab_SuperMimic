@@ -8,7 +8,7 @@ if ! command -v "$ffmpeg" >/dev/null; then
 fi
 inputs=()
 for task in high double duck rough; do
-    inputs+=(-i "docs/media/egg-$task.mp4")
+    inputs+=(-i "docs/media/demos/egg-$task.mp4")
 done
 "$ffmpeg" -v error -n "${inputs[@]}" -filter_complex \
     '[0:v][1:v]hstack[top];[2:v][3:v]hstack[bottom];[top][bottom]vstack,scale=1920:1080' \

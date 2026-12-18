@@ -1,6 +1,6 @@
 # 第六课 · 在 Mac 上操控 D1H
 
-从 [四场景同步回放](media/d1h-worlds.mp4) 开始。先观察 2.6 秒前后的膝关节，再看落地后车轮是否倒退。模型由本机 D1H 的 URDF 导入，使用文件里的质量、惯量和碰撞几何。视频将求解后的关节和浮动机身位姿放回带 STL 外观的模型中渲染。所有动作均为模拟实验。
+从 [四场景同步回放](media/archive/mac/d1h-worlds.mp4) 开始。先观察 2.6 秒前后的膝关节，再看落地后车轮是否倒退。模型由本机 D1H 的 URDF 导入，使用文件里的质量、惯量和碰撞几何。视频将求解后的关节和浮动机身位姿放回带 STL 外观的模型中渲染。所有动作均为模拟实验。
 
 ## 一、先复现，不需要 Linux 或旧权重
 
@@ -19,14 +19,14 @@ bash scripts/mj_learning.sh
 
 | 物理世界 | 做什么 | 通过条件中的关键检查 |
 |---|---|---|
-| [连续台阶](media/d1h-stairs.mp4) | 依次滚上五级，每级 2 cm，前四级踏面 50 cm | 依次经过各级，接触记录包含全部台阶 |
-| [跳上平台](media/d1h-platform.mp4) | 跳到高 12 cm 的平台 | 接触平台，越过前沿并停稳 |
-| [跨栏](media/d1h-hurdle.mp4) | 越过高 12 cm、厚 2.4 cm 的栏杆 | 全程没有接触杆或立柱 |
-| [浅沟](media/d1h-gap.mp4) | 跨过宽 18 cm、深 6 cm 的沟 | 接触对岸且没有接触沟底 |
+| [连续台阶](media/archive/mac/d1h-stairs.mp4) | 依次滚上五级，每级 2 cm，前四级踏面 50 cm | 依次经过各级，接触记录包含全部台阶 |
+| [跳上平台](media/archive/mac/d1h-platform.mp4) | 跳到高 12 cm 的平台 | 接触平台，越过前沿并停稳 |
+| [跨栏](media/archive/mac/d1h-hurdle.mp4) | 越过高 12 cm、厚 2.4 cm 的栏杆 | 全程没有接触杆或立柱 |
+| [浅沟](media/archive/mac/d1h-gap.mp4) | 跨过宽 18 cm、深 6 cm 的沟 | 接触对岸且没有接触沟底 |
 
 每个实验 6.5 秒。0.5 秒开始加速，目标上限 0.85 m/s。跳跃动作从 2.2 秒开始下蹲，2.6 秒蹬伸，随后收腿并落地。4.5 秒开始减速。控制周期 20 ms，物理步长 2 ms，每个物理步检查碰撞。脚本规定机身朝上的分量低于 0.7 或高度低于 24 cm 即判失败，结束时还要求越过障碍、水平速度绝对值低于 0.1 m/s 且最后 0.1 秒有足够支撑。轮底高度是轮心 z 减 0.087 m，地面为零，具体接触以求解器为准。airborne_s 是排除最初 0.2 秒后的累计无地形接触时间，包含落地弹跳。
 
-**练习**　让台阶从 2 cm 增至 3 cm。对照 [失败回放](media/d1h-stairs-3cm.mp4)。观察第一阶处轮子和机身谁先减速。同一套指令在这个场景摔倒，只能说明这组参数不适用。
+**练习**　让台阶从 2 cm 增至 3 cm。对照 [失败回放](media/archive/mac/d1h-stairs-3cm.mp4)。观察第一阶处轮子和机身谁先减速。同一套指令在这个场景摔倒，只能说明这组参数不适用。
 
 ```bash
 python -m supermimic.course stairs --height .03 --out experiments/stairs3
@@ -55,16 +55,16 @@ with np.load("docs/references/hurdle.npz", allow_pickle=False) as d:
 
 ## 四、看懂控制实验
 
-[双移线](media/d1h-guided-feedback.mp4) · [原地转一圈](media/d1h-mj-spin.mp4) · [8 字绕行](media/d1h-mj-eight.mp4)
+[双移线](media/archive/mac/d1h-guided-feedback.mp4) · [原地转一圈](media/archive/mac/d1h-mj-spin.mp4) · [8 字绕行](media/archive/mac/d1h-mj-eight.mp4)
 
 橙色是目标，绿色是仿真结果。只给前速和偏航角速度时，偏离路线不会自动纠正。--guidance 使用仿真的机身位置和航向修正指令。它需要额外的位姿信息。--residual 则让网络在手写平衡反馈上为每个轮子增加最多 1 rad/s 的修正。两个开关分别影响指令和电机动作。
 
 | 双移线控制方式 | 平均位置误差 | 终点误差 |
 |---|---:|---:|
-| [反馈控制，无位姿修正](media/d1h-mj-ref.mp4) | 20.27 cm | 33.10 cm |
+| [反馈控制，无位姿修正](media/archive/mac/d1h-mj-ref.mp4) | 20.27 cm | 33.10 cm |
 | 反馈加学习修正，无位姿修正 | 33.22 cm | 38.95 cm |
-| [反馈控制，带位姿修正](media/d1h-guided-feedback.mp4) | 3.74 cm | 2.04 cm |
-| [反馈加学习修正，带位姿修正](media/d1h-guided-actor.mp4) | 4.32 cm | 3.21 cm |
+| [反馈控制，带位姿修正](media/archive/mac/d1h-guided-feedback.mp4) | 3.74 cm | 2.04 cm |
+| [反馈加学习修正，带位姿修正](media/archive/mac/d1h-guided-actor.mp4) | 4.32 cm | 3.21 cm |
 
 本机种子 42，12 个环境各采 400 步，使用反馈与小幅探索。训练 900 次世界模型、200 次策略。留出环境中固定一批窗口的第八步前速 MAE 从 0.0394 降至 0.0070 m/s。四组都跑完 600 步。学习修正在这组测试中未超过基线。下一项实验建议随机改变初始倾角和摩擦，再用独立种子测试。
 

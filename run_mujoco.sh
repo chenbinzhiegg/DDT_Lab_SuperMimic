@@ -11,7 +11,7 @@ for task in stairs platform hurdle gap; do
 done
 for task in s spin eight; do
     "$PYTHON" -m supermimic play --backend mj --envs 1 --controller feedback --guidance \
-        --reference "docs/media/d1h_${task}_reference.csv" --out "$out/$task"
+        --reference "docs/references/d1h_${task}_reference.csv" --out "$out/$task"
 done
 if [[ "${1:-}" == "--video" ]]; then
     if [[ -z "${FFMPEG:-}" ]] && ! command -v ffmpeg >/dev/null; then

@@ -67,7 +67,7 @@ class PhysicsTests(unittest.TestCase):
             from supermimic.protocol import fingerprint
             import json
 
-            meta = REFERENCE.parents[1] / "references/hurdle.json"
+            meta = REFERENCE.parent / "hurdle.json"
             if fingerprint(asset()) != json.loads(meta.read_text())["urdf"]:
                 raise unittest.SkipTest("旧示范须使用与 Mac 相同的 URDF")
         except (FileNotFoundError, ModuleNotFoundError) as e:
@@ -90,7 +90,7 @@ class PhysicsTests(unittest.TestCase):
         from supermimic.course import geometry
         from supermimic.mj import build, mj, np, reset
 
-        path = REFERENCE.parents[1] / "references/hurdle.npz"
+        path = REFERENCE.parent / "hurdle.npz"
         with np.load(path) as f:
             m = build(obstacles=geometry("hurdle", 0.12))
             d = mj.MjData(m)

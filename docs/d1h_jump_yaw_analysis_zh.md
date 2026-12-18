@@ -515,7 +515,7 @@ python scripts/np3o/play.py --task DDT-Jump-Spin-Flat-D1H-Play-v0 \
 在 **1.64 s** 越过 180°，恢复期再小幅漂移到 ≈ 207°（净超调约 27°）。
 
 视频（4.2 s，50 fps，4 个并行环境取第 0 个）：
-`docs/media/d1h_jump_spin_rl.mp4`
+`docs/media/archive/np3o/d1h_jump_spin_rl.mp4`
 
 ### 7.4 为什么不是"纯空中 180°"
 

@@ -4,7 +4,7 @@ import csv
 from math import cos, pi, sin
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[1] / "docs/media"
+OUT = Path(__file__).resolve().parents[1] / "docs/references"
 
 
 def turn(t):

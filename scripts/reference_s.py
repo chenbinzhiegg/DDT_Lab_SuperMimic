@@ -9,7 +9,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = Path(__file__).resolve().parents[1] / "docs/media"
+DOCS = Path(__file__).resolve().parents[1] / "docs"
+OUT = DOCS / "media/trajectory"
 TEAL, ORANGE, INK, SOFT = "#4ce1c0", "#ffb568", "#101d32", "#9aacc2"
 DT = 0.02
 
@@ -143,7 +144,7 @@ def frame(bg, i):
 
 if __name__ == "__main__":
     assert abs(rows[-1][5]) < 1e-8 and rows[-1][1:3] == (0.0, 0.0)
-    with (OUT / "d1h_s_reference.csv").open("w", newline="") as f:
+    with (DOCS / "references/d1h_s_reference.csv").open("w", newline="") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["t_s", "vx_m_s", "yaw_rate_rad_s", "x_m", "y_m", "yaw_rad"])
         writer.writerows([[f"{z:.8f}" for z in r] for r in rows])

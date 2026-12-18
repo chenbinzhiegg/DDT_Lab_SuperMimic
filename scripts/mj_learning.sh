@@ -15,7 +15,7 @@ for method in feedback actor; do
     for flag in off on; do
         extra=()
         if [[ "$flag" == on ]]; then extra=(--guidance); fi
-        run play --backend mj --envs 1 --reference docs/media/d1h_s_reference.csv \
+        run play --backend mj --envs 1 --reference docs/references/d1h_s_reference.csv \
             "${opts[@]}" ${extra[@]+"${extra[@]}"} --out "$out/$method-$flag"
     done
 done

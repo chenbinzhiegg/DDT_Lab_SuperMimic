@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
-REFERENCE = ROOT / "docs/media/d1h_s_reference.csv"
+REFERENCE = ROOT / "docs/references/d1h_s_reference.csv"
 
 
 def fingerprint(path):

@@ -4,12 +4,12 @@
 
 | 字段 | 当前内容 |
 |---|---|
-| 更新 | 2026-12-18 · Linux · 第 006 次交接 |
+| 更新 | 2026-12-18 · Linux · 第 007 次交接 |
 | 当前目标 | 改善六关节跟踪的障碍位置适应性，继续平地执行器对齐 |
 | 正在做 | 无。未启动后台训练 |
 | 下一项 | **O07**。先复查跨栏位置变化，再引入相对距离与间隙反馈。Isaac 线从 L03 继续 |
 | 当前限制 | 前三项依赖固定参考时序，跨栏移动 1 cm 会碰杆。第四项学习差动。Isaac 双移线仍为 0/8 |
-| 版本依据 | 006 基于 1873cae 整理[训练日志](TRAINING_LOG.md)，实验结果沿用 004、005 |
+| 版本依据 | 007 基于 7ec75ac 整理[视频索引](docs/media/README.md)，实验结果沿用 004、005 |
 | 接续提示 | 读取 AGENTS.md 和 AI_TODO.md，按交接卡继续 SuperMimic。先检查环境，完成可验证的任务，更新待办和实验记录。 |
 
 最终目标是让 D1H 用学到的动力学模型优化策略，逐步跟踪平地指令和障碍动作。用户希望边做边学。每次解释一个现象，指出对应代码和可复现实验。
@@ -54,7 +54,7 @@ python -m supermimic eval --data "$RUN/raw/data.pt" --resume "$RUN/wm/last.pt" -
 python -m supermimic.plot "$RUN/eval"
 python -m supermimic policy --data "$RUN/raw/data.pt" --resume "$RUN/wm/last.pt" --rounds 1 --updates 20 --batch 64 --out "$RUN/pi"
 python -m supermimic train --backend isaac --resume "$RUN/pi/last.pt" --envs 8 --steps 128 --rounds 2 --updates 20 --batch 64 --out "$RUN/joint"
-python -m supermimic play --backend isaac --resume "$RUN/joint/last.pt" --envs 8 --seed 71 --reference docs/media/d1h_s_reference.csv --out "$RUN/play"
+python -m supermimic play --backend isaac --resume "$RUN/joint/last.pt" --envs 8 --seed 71 --reference docs/references/d1h_s_reference.csv --out "$RUN/play"
 ```
 
 检查导入位置是新仓库的 source/ddt_lab。查看 config.json、metrics.jsonl、track.csv、误差图以及权重旁的 .meta.json。确认数据和模型属于同一执行器，记录第 1/5/8/10 步误差、终止次数、连续有效步数和完成率。摔倒后不可将重置位置拼入同一条轨迹。即使跑完命令，完成率为零也要明确报告。若没有有效窗口，先检查终止原因，短窗口仅用于诊断。
@@ -120,3 +120,5 @@ python -m supermimic play --backend isaac --resume "$RUN/joint/last.pt" --envs 8
 **005 · 2026-12-18 · Linux main · 基点 4728bf2**　O06 完成，O03 进行中。[第九课](docs/09_六关节学习与四项回放.md)。EGG MuJoCo 3.16.0，六关节模型 experiments/six005、six005-43、six005-44。原始模型未加微小误差抑制时种子 44 跨栏失败，加入后标准场景 9/9，扰动前后均 65/72，横滚代理误差均值 0.717° 至 0.358°。证据位于 experiments/gated-kicks005-*、geo005-*、movie005。视频沿用崎岖路 rough004 权重。EGG 测试 23 通过，跳过旧资产类。下次运行 `source scripts/setup_env.sh && python -m supermimic.skills_test experiments/six005/round1.pt experiments/geo-recheck-$$ --geometry`，先查位置敏感性。无后台训练。
 
 **006 · 2026-12-18 · Linux main · 基点 1873cae**　R01 新增[训练日志](TRAINING_LOG.md)及 README 入口，汇总 004、005 的视频、对照和局限。已检查日志链接。本轮只整理文档，未重训，无后台任务。下一项仍为 O07，复查命令见 005。
+
+**007 · 2026-12-18 · Linux main · 基点 7ec75ac**　R01 整理[媒体目录](docs/media/README.md)。顶层保留三段汇总视频，历史版本在 archive，参考轨迹 CSV 迁至 docs/references。未重训，O07 接续命令见 005。无后台训练。
