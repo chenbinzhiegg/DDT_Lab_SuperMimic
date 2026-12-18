@@ -37,10 +37,14 @@ def terrain(task, h):
     raise ValueError(task)
 
 
-def control(t, s, task, y, yaw):
+def wheels(t, s, y, yaw):
     v = .85 * np.clip(min(t-.5, 5.5-t), 0, 1)
     speed = v/.087 + 100*(s[6]+.01) + 12*s[4] + 55*(s[0]-v)
     turn = -4*yaw - 3*y - .8*s[5]
+    return np.clip([speed-turn, speed+turn], -30, 30)
+
+
+def control(t, s, task, y, yaw):
     bend = offset = 0.
     if task == "duck":
         bend = .65*np.clip(min(t-1.55, 4.1-t)/.65, 0, 1)
@@ -58,8 +62,8 @@ def control(t, s, task, y, yaw):
             bend, offset = -.44, push
         else:
             bend = depth*np.clip((end-u)/7, 0, 1)
-    a = np.array([0, .8+bend/2+offset, -1.5-bend, speed]*2)
-    a[[3,7]] = np.clip([speed-turn, speed+turn], -30, 30)
+    a = np.array([0, .8+bend/2+offset, -1.5-bend, 0.]*2)
+    a[[3,7]] = wheels(t, s, y, yaw)
     return a
 
 
@@ -140,11 +144,14 @@ def rough_control(t, s, task, y, yaw, correction):
     return a
 
 
-def simulate(task, h, out=None, baseline=False, *, correction=None, layout=None):
+def simulate(task, h, out=None, baseline=False, *, correction=None, layout=None,
+             legs=None, kick=None):
     if fingerprint(asset()) != EGG:
         raise ValueError("新实验需要同级 DDT_Lab_EGG 的 D1H URDF")
     if correction is not None and (baseline or task != "rough"):
         raise ValueError("差动屈膝策略仅用于崎岖地形")
+    if legs is not None and (baseline or correction is not None):
+        raise ValueError("六关节策略不能叠加示范控制")
     obs = layout if layout is not None else terrain(task, h)
     m = build(obstacles=obs, egg=True)
     d = mj.MjData(m)
@@ -157,7 +164,18 @@ def simulate(task, h, out=None, baseline=False, *, correction=None, layout=None)
     for i in range(325):
         yaw = np.arctan2(d.xmat[1,3], d.xmat[1,0])
         inputs = (i*.02, states[-1], task, d.qpos[1], yaw)
-        if correction is None:
+        if kick is not None and i == kick[0]:
+            d.qvel[3:6] += kick[1:]
+            mj.mj_forward(m, d)
+            states[-1] = state(d)
+            inputs = (i*.02, states[-1], task, d.qpos[1], yaw)
+        if legs is not None:
+            target = np.asarray(legs(i, states[-1]))
+            if target.shape != (6,) or not np.isfinite(target).all():
+                raise ValueError("六关节目标异常")
+            d.ctrl[LEGS] = target
+            d.ctrl[[3,7]] = wheels(i*.02, states[-1], d.qpos[1], yaw)
+        elif correction is None:
             d.ctrl[:] = control(*inputs) if baseline else active(*inputs, PARAMS[task])
         else:
             d.ctrl[:] = rough_control(*inputs, correction)
@@ -197,6 +215,10 @@ def simulate(task, h, out=None, baseline=False, *, correction=None, layout=None)
                   min_z_m=r[:,2].min(),peak_wheel_bottom_m=r[:,3].max(),
                   urdf=EGG,mujoco_version=mj.__version__,geometry=obs)
     result["controller"] = "fixed" if baseline else "active"
+    if legs is not None:
+        result["controller"] = legs.__name__
+        result["kick"] = kick
+        result["feedback_threshold"] = getattr(legs, "threshold", None)
     if correction is not None:
         result["controller"] = correction.__name__
     result["lane_rms_roll_deg"] = float(np.degrees(np.sqrt(np.mean(r[800:2100,10]**2))))

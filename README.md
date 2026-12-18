@@ -4,6 +4,14 @@
 
 先做一个实验。机器人只跳了 4 cm，目标是 10 cm。程序怎么知道该加多大力度？弄懂这一步，再看它怎么学会预测未来八步。
 
+## Linux · 四项学习回放
+
+[![六关节目标跟踪与崎岖路差动控制](docs/media/egg-learned-worlds.png)](docs/media/egg-learned-worlds.mp4)
+
+[同步原速与慢放](docs/media/egg-learned-worlds.mp4) · [第九课：六关节学习、扰动对照和复现](docs/09_六关节学习与四项回放.md)
+
+前三项由同一个策略根据参考状态和当前偏差输出六个关节目标，第四项沿用第八课差动策略。轮速平衡保留手写反馈。标准任务通过，跨栏对障碍位置仍敏感。
+
 ## Linux · 可微世界模型训练
 
 [四项示范同步视频](docs/media/egg-worlds.mp4) · [三组控制器同步对比](docs/media/egg-learning.mp4) · [第八课：训练与复现](docs/08_崎岖路学习实验.md)

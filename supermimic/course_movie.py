@@ -17,7 +17,7 @@ from .movie import GOLD, INK, MUTE, TEAL, label
 from .protocol import fingerprint
 
 
-def replay(folder, dest):
+def replay(folder, dest, sync=False):
     result = json.loads((folder / "result.json").read_text())
     task, h = result["task"], result["height"]
     if result["urdf"] != fingerprint(asset()):
@@ -56,7 +56,7 @@ def replay(folder, dest):
     else:
         detail[task] = f"高 {h * 100:g} cm"
 
-    method = {"learned": "世界模型训练的差动屈膝", "zero": "对称站姿，无差动"}.get(
+    method = {"six": "六关节策略 · 示范 + BPTT", "inverse": "逆动力学初始化", "learned": "世界模型训练的差动屈膝", "zero": "对称站姿，无差动"}.get(
         result.get("controller"), "定时动作 + 平衡反馈"
     )
 
@@ -149,7 +149,7 @@ def replay(folder, dest):
         for i in range(1, 326, 2):
             proc.stdin.write(frame(i, False).tobytes())
         if task != "stairs":
-            for i in (range(108, 231) if task == "double" else range(111, 181)):
+            for i in (range(108, 231) if sync or task == "double" else range(111, 181)):
                 proc.stdin.write(frame(i, True).tobytes() * 2)
     if proc.returncode:
         raise RuntimeError("编码失败")
@@ -159,5 +159,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("dest", type=Path)
+    p.add_argument("--sync", action="store_true", help="统一慢放区间")
     a = p.parse_args()
-    replay(a.folder, a.dest)
+    replay(a.folder, a.dest, a.sync)
