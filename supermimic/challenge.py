@@ -130,10 +130,22 @@ def verdict(task, r, touched, supported):
     return failed
 
 
-def simulate(task, h, out=None, baseline=False):
+def rough_control(t, s, task, y, yaw, correction):
+    # 保留相同的轮速平衡和对称站姿，移除手写的横滚反馈。
+    hip, flex, _, _ = PARAMS["rough"]
+    a = active(t, s, task, y, yaw, (hip, flex, 0, 0))
+    load = smooth((t-1.)/.6)*smooth((5.-t)/.7)
+    delta = load * np.clip(correction(s), -.18, .18)
+    a[[1,2,5,6]] += delta * np.array([.5, -1., -.5, 1.])
+    return a
+
+
+def simulate(task, h, out=None, baseline=False, *, correction=None, layout=None):
     if fingerprint(asset()) != EGG:
         raise ValueError("新实验需要同级 DDT_Lab_EGG 的 D1H URDF")
-    obs = terrain(task, h)
+    if correction is not None and (baseline or task != "rough"):
+        raise ValueError("差动屈膝策略仅用于崎岖地形")
+    obs = layout if layout is not None else terrain(task, h)
     m = build(obstacles=obs, egg=True)
     d = mj.MjData(m)
     reset(m, d)
@@ -145,7 +157,10 @@ def simulate(task, h, out=None, baseline=False):
     for i in range(325):
         yaw = np.arctan2(d.xmat[1,3], d.xmat[1,0])
         inputs = (i*.02, states[-1], task, d.qpos[1], yaw)
-        d.ctrl[:] = control(*inputs) if baseline else active(*inputs, PARAMS[task])
+        if correction is None:
+            d.ctrl[:] = control(*inputs) if baseline else active(*inputs, PARAMS[task])
+        else:
+            d.ctrl[:] = rough_control(*inputs, correction)
         actions.append(d.ctrl.copy())
         for _ in range(10):
             mj.mj_step(m, d)
@@ -182,6 +197,9 @@ def simulate(task, h, out=None, baseline=False):
                   min_z_m=r[:,2].min(),peak_wheel_bottom_m=r[:,3].max(),
                   urdf=EGG,mujoco_version=mj.__version__,geometry=obs)
     result["controller"] = "fixed" if baseline else "active"
+    if correction is not None:
+        result["controller"] = correction.__name__
+    result["lane_rms_roll_deg"] = float(np.degrees(np.sqrt(np.mean(r[800:2100,10]**2))))
     result["joint_range_deg"] = np.degrees(np.ptp(np.array(poses)[:,7:][:,LEGS],axis=0)).tolist()
     if out:
         out.mkdir(parents=True,exist_ok=False)

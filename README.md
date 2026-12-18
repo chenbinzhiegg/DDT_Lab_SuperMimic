@@ -4,6 +4,14 @@
 
 先做一个实验。机器人只跳了 4 cm，目标是 10 cm。程序怎么知道该加多大力度？弄懂这一步，再看它怎么学会预测未来八步。
 
+## Linux · 可微世界模型训练
+
+[四项示范同步视频](docs/media/egg-worlds.mp4) · [三组控制器同步对比](docs/media/egg-learning.mp4) · [第八课：训练与复现](docs/08_崎岖路学习实验.md)
+
+[![崎岖路三组实测横滚](docs/media/egg-learning.png)](docs/media/egg-learning.mp4)
+
+在六条新路面上，三个训练种子的差动屈膝策略均通过 6/6。学习部分控制左右腿屈膝差，轮速平衡和基础站姿仍为手工控制。以下四项视频是手工示范。
+
 ## Linux · D1H 六关节协调实验
 
 [第七课：实测与失败案例](docs/07_Linux四项挑战.md) · [15 cm 跨栏](docs/media/egg-high.mp4) · [两级 14 cm 台阶](docs/media/egg-double.mp4) · [净高 41 cm 穿杆](docs/media/egg-duck.mp4) · [崎岖地形](docs/media/egg-rough.mp4)

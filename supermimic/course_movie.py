@@ -56,6 +56,10 @@ def replay(folder, dest):
     else:
         detail[task] = f"高 {h * 100:g} cm"
 
+    method = {"learned": "世界模型训练的差动屈膝", "zero": "对称站姿，无差动"}.get(
+        result.get("controller"), "定时动作 + 平衡反馈"
+    )
+
     def frame(i, slow):
         d.qpos[:] = q[i]
         mj.mj_forward(m, d)
@@ -70,7 +74,7 @@ def replay(folder, dest):
         draw.rectangle((0, 0, 1280, 82), INK)
         label(draw, (32, 41), "D1H   /   " + (TASKS | NAMES)[task], 31)
         label(draw, (405, 42), detail[task], 22, GOLD)
-        label(draw, (1245, 42), "MuJoCo    /    定时动作 + 平衡反馈", 21, MUTE, "rm")
+        label(draw, (1245, 42), "MuJoCo    /    " + method, 21, MUTE, "rm")
         draw.rounded_rectangle((28, 105, 260, 154), 12, fill=INK)
         label(
             draw,
