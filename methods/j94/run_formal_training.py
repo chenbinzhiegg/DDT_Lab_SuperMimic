@@ -27,7 +27,7 @@ def main():
     ap.add_argument('--updates', type=int, default=3000)
     ap.add_argument('--workers', type=int, default=4)
     ap.add_argument('--max_parallel', type=int, default=3)
-    ap.add_argument('--out_root', default='experiments/J94-v1')
+    ap.add_argument('--out_root', default='experiments/J94-v2b')
     args = ap.parse_args()
 
     lock_path = Path(f'/tmp/j94_formal_{args.arm}_lockfile')
@@ -43,6 +43,9 @@ def main():
     out_base.mkdir(parents=True, exist_ok=True)
     sched_dir = Path(args.out_root) / '_schedulers'
     sched_dir.mkdir(parents=True, exist_ok=True)
+    if (sched_dir / f"{args.arm}_seeds_summary.json").exists():
+        print("Existing scheduler results preserved. Use a fresh out_root for a new run.")
+        return
     log_path = sched_dir / f'{args.arm}_scheduler.log'
 
     pending = list(args.seeds)
@@ -62,10 +65,10 @@ def main():
             summary_file = run_dir / 'train_summary.json'
             if summary_file.exists():
                 log(f'skip seed {seed} ({args.arm}) because train_summary.json already exists')
-                finished[seed] = dict(skipped_existing=True, returncode=0)
+                finished[seed] = dict(skipped_existing=True, returncode=0, ok=True)
                 continue
             run_dir.mkdir(parents=True, exist_ok=True)
-            flog = open(run_dir / 'train.log', 'w')
+            flog = open(run_dir / 'train.log', 'x')
             cmd = [sys.executable, '-m', 'methods.j94.run_formal_training',
                    '--worker_one', str(seed), '--arm', args.arm,
                    '--updates', str(args.updates), '--workers', str(args.workers),

@@ -22,6 +22,7 @@ from methods.j94.scoring import score_j92_compat, t1_liftoff_info
 # ---------------------------------------------------------------------------
 
 GROUP_SPECS = {
+    'sel_clean': dict(seed=94122, count=1, condition='clean'),
     'clean': dict(seed=94200, count=1, condition='clean'),
     'physics': dict(seed=94201, count=256, condition='physics'),
     'sensors_1': dict(seed=94202, count=256, condition='sensors'),

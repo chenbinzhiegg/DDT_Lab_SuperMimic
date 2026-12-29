@@ -605,6 +605,8 @@ def run_j94_episode(m_proto, inf, action_center, action_half, manifest, i, targe
             if _ret is not None:
                 ctrl_sent_arr = np.asarray(_ret, dtype=np.float64).copy()
                 u_wm_arr = ((ctrl_sent_arr - np.asarray(action_center)) / np.asarray(action_half)).astype(np.float32)
+        if not np.isfinite(ctrl_sent_arr).all():
+            raise FloatingPointError(f'nonfinite MuJoCo control at step {k}')
         d.ctrl[:] = ctrl_sent_arr
         poses.append(d.qpos.copy())
         rows, info, sub_loads, sub_taus, sub_q, sub_dq = _physics_window(

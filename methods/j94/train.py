@@ -58,7 +58,7 @@ def _worker_collect(spec):
         _W_MODEL, _W_POL, _W_AC, _W_AH, mf, 0,
         target_deg=spec['target_deg'], speed_mps=spec['speed_mps'],
         fixed_intent=bool(spec['fixed_intent']), compute_reward=True,
-        terminate_on_fall=True, exploration_std=0.1, generator=gen,
+        terminate_on_fall=True, exploration_std=spec.get("exploration_std", 0.1), generator=gen,
         ref_b_seq=spec.get('ref_b_seq'), interface_tag=spec['interface'], interface_mode=spec['interface'],
         start_override=spec.get('start_override'),
     )
@@ -278,8 +278,8 @@ def bc_update_segment(pol, bc_pool, opt, target_deg, speed_mps, interface, devic
     loss = (wt_t * (uh - ut_t).square()).sum() / wt_t.sum()
     opt.zero_grad(set_to_none=True)
     loss.backward()
-    torch.nn.utils.clip_grad_norm_(pol.ref_encoder.parameters() if interface == 'ref' else pol.task_encoder.parameters(), 1.0)
-    torch.nn.utils.clip_grad_norm_(pol.decoder.parameters(), 1.0)
+    torch.nn.utils.clip_grad_norm_(pol.ref_encoder.parameters() if interface == 'ref' else pol.task_encoder.parameters(), 1.0, error_if_nonfinite=True)
+    torch.nn.utils.clip_grad_norm_(pol.decoder.parameters(), 1.0, error_if_nonfinite=True)
     opt.step()
     for p in pol.parameters():
         p.requires_grad_(True)
@@ -303,7 +303,7 @@ def wm_online_step(wm, opt_wm, rb, device, batch=384, horizon=8, rng=None):
         torch.from_numpy(w['supp_frac_seq']).to(device), torch.from_numpy(w['peak_N_seq']).to(device))
     opt_wm.zero_grad(set_to_none=True)
     loss.backward()
-    gnorm = torch.nn.utils.clip_grad_norm_(wm.parameters(), 1.0)
+    gnorm = torch.nn.utils.clip_grad_norm_(wm.parameters(), 1.0, error_if_nonfinite=True)
     opt_wm.step()
     info = dict(info)
     info['wm_grad_norm'] = float(gnorm)
@@ -424,6 +424,7 @@ def full_actor_critic_step(pol, wm, rb, ref_bank, interface, device, opt_actor_t
                                     torch.cos(cs_next['target_rad'] - cs_next['yaw_est']), cs_next['go']], dim=-1)
                 v_H = critic(s_next, in_H, ctx)
                 v_after_list.append(v_H.detach())
+            s_cur, cs_cur = s_next, cs_next
 
     c_H = surv_before
     # Eq 2: J(θ) = E[ Σ γ^t ĉ_t r̂_{t+1} + γ^H ĉ_H V(ŝ_H, g, ξ) ]
@@ -433,9 +434,11 @@ def full_actor_critic_step(pol, wm, rb, ref_bank, interface, device, opt_actor_t
     opt_actor = opt_actor_task if interface == 'task' else opt_actor_ref
     opt_actor.zero_grad(set_to_none=True)
     loss_actor = -J
+    if not torch.isfinite(loss_actor):
+        raise FloatingPointError('nonfinite imagination loss')
     loss_actor.backward()
     # global grad norm clip 1 then per-element clip 0.1 (paper A.4 / design 3.2)
-    a_gnorm = torch.nn.utils.clip_grad_norm_(actor_params, 1.0)
+    a_gnorm = torch.nn.utils.clip_grad_norm_(actor_params, 1.0, error_if_nonfinite=True)
     for p in actor_params:
         if p.grad is not None:
             p.grad.data.clamp_(-0.1, 0.1)
@@ -463,6 +466,8 @@ def full_actor_critic_step(pol, wm, rb, ref_bank, interface, device, opt_actor_t
     in_flat = torch.stack(intent_before_list, dim=1).detach().reshape(-1, 4)
     ctx_flat = ctx.unsqueeze(1).expand(-1, H, -1).reshape(-1, 1)
     tgt_flat = targets.reshape(-1)
+    if not torch.isfinite(tgt_flat).all():
+        raise FloatingPointError('nonfinite critic targets')
     opt_critic = opt_critic_task if interface == 'task' else opt_critic_ref
     N = s_flat.shape[0]
     critic_loss_last = 0.0
@@ -473,7 +478,7 @@ def full_actor_critic_step(pol, wm, rb, ref_bank, interface, device, opt_actor_t
             l_v = F.mse_loss(v_pred, tgt_flat[chunk])
             opt_critic.zero_grad(set_to_none=True)
             l_v.backward()
-            torch.nn.utils.clip_grad_norm_(critic.parameters(), 1.0)
+            torch.nn.utils.clip_grad_norm_(critic.parameters(), 1.0, error_if_nonfinite=True)
             opt_critic.step()
             critic_loss_last = float(l_v.detach())
 
@@ -504,19 +509,25 @@ _ACTION_HALF = None
 # Main training driver
 # ---------------------------------------------------------------------------
 
-def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, out_root='experiments/J94-v1',
+def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, out_root='experiments/J94-v2b',
                  save_interval=250, initial_wm_only=100, smoke=False,
                  bc_prewarm_dir='experiments/J94-v1/prewarm', wm_prewarm_dir='experiments/J94-v1/prewarm_eventfix',
                  dataset_dir='experiments/J94-v1/dataset_eventfix'):
     global _ACTION_CENTER, _ACTION_HALF
+    torch.manual_seed(seed)
     arm_dir_name = 'J94-full' if arm == 'full' else 'R4'
     out_dir = Path(out_root) / arm_dir_name / str(seed) / 'run1'
-    if out_dir.exists() and (out_dir / 'train_summary.json').exists():
+    if any((out_dir / f).exists() for f in ('train_summary.json', 'metrics.jsonl', 'config_snapshot.json', 'candidates')):
         raise RuntimeError(f'refusing to overwrite completed training results: {out_dir}')
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'candidates').mkdir(exist_ok=True)
 
     cfg = build_config()
+    cfg.update(version='J94-v2', exploration_std=0.005, actor_lr=2e-6,
+               penalty_limit=16, rollout='autoregressive')
+    import hashlib
+    cfg['base_sha256'] = cfg.pop('config_sha256', None)
+    cfg['config_sha256'] = hashlib.sha256(json.dumps(cfg, sort_keys=True, default=str).encode()).hexdigest()
     (out_dir / 'config_snapshot.json').write_text(json.dumps(cfg, indent=2, default=str))
 
     # Fork pool created BEFORE moving training networks to CUDA (children CPU-only)
@@ -544,8 +555,8 @@ def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, ou
 
     lr = 2e-4
     opt_wm = torch.optim.Adam(wm.parameters(), lr=lr)
-    opt_actor_task = torch.optim.Adam(pol.actor_task_params(), lr=lr, betas=(0.9, 0.95))
-    opt_actor_ref = torch.optim.Adam(pol.actor_ref_params(), lr=lr, betas=(0.9, 0.95))
+    opt_actor_task = torch.optim.Adam(pol.actor_task_params(), lr=cfg["actor_lr"], betas=(0.9, 0.95))
+    opt_actor_ref = torch.optim.Adam(pol.actor_ref_params(), lr=cfg["actor_lr"], betas=(0.9, 0.95))
     opt_critic_task = torch.optim.Adam(pol.critic_task.parameters(), lr=lr)
     opt_critic_ref = torch.optim.Adam(pol.critic_ref.parameters(), lr=lr)
     bc_opt = torch.optim.Adam(list(pol.task_encoder.parameters()) + list(pol.ref_encoder.parameters())
@@ -563,8 +574,7 @@ def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, ou
                     interface_counts=dict(task=0, ref=0), target_counts=dict(), snapshot_from_episode_steps=0)
     t_start = time.time()
     metrics_path = out_dir / 'metrics.jsonl'
-    if metrics_path.exists():
-        metrics_path.unlink()
+    metrics_path.touch(exist_ok=False)
 
     grad_audit_once = {}
     for u in range(1, updates + 1):
@@ -650,7 +660,7 @@ def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, ou
                 seed=int(seed * 100000 + u * 10 + k), policy_sd={k2: v.detach().cpu() for k2, v in pol.state_dict().items()
                                                                if not k2.startswith('critic')},
                 target_deg=tdeg, speed_mps=spd, go_ms=p['go_ms'], fixed_intent=p['fixed_intent'],
-                interface=use_interface, mu=mu, noise_on=noise_on,
+                interface=use_interface, mu=mu, noise_on=noise_on, exploration_std=cfg['exploration_std'],
                 ref_b_seq=(ref_b_seq if use_interface == 'ref' else None),
                 start_override=start_override, reset_kind=reset_kind,
             ))
@@ -660,6 +670,8 @@ def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, ou
         t_col = time.time() - t_col0
 
         for ep, sm in collected:
+            if not np.isfinite(ep['reward']).all() or not np.isfinite(ep['s']).all():
+                raise FloatingPointError(f'bad rollout seed={seed} u={u}')
             rb.add_episode(ep)
             tracker.add_episode_reward(ep['reward'])
             counters['online_episodes'] += 1
@@ -714,8 +726,11 @@ def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, ou
                    wm_loss_info=(wm_info if wm_info is None else {k2: v for k2, v in wm_info.items() if isinstance(v, (int, float))}),
                    actor_info=actor_info, bc_loss=bc_loss_val, collect_s=t_col, update_s=time.time() - t_upd0,
                    total_elapsed_s=time.time() - t_start)
+        with torch.no_grad():
+            if not torch.stack([p.isfinite().all() for net in (pol, wm) for p in net.parameters()]).all():
+                raise FloatingPointError(f'bad weights seed={seed} u={u}')
         with open(metrics_path, 'a') as f:
-            f.write(json.dumps(rec) + '\n')
+            f.write(json.dumps(rec, allow_nan=False) + '\n')
         if u % 25 == 0 or u == 1 or u == initial_wm_only + 1:
             print(f'[{arm} seed {seed}] u={u}/{updates} meanR={rec["batch_mean_reward"]:.2f} steps={rec["mean_steps"]:.0f} '
                   f'strict={rec["batch_strict_pass"]}/4 j92={rec["batch_j92_pass"]}/4 wm_mse={rec["wm_state_mse"]} '

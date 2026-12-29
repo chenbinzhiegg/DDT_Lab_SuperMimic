@@ -86,7 +86,7 @@ def score_strict(trace, dt=0.002, early_reset=False, target_deg=90.0, straight=F
 
     min_len = int(round(min_air_ms / 1000.0 / dt))
     win_lo, win_hi = int(round(1.0 / dt)), int(round(2.2 / dt))
-    flights = [(i, j) for i, j in _spans(air) if i >= win_lo and j <= win_hi and (j - i) >= min_len]
+    flights = [(i, j) for i, j in _spans(air) if i >= win_lo and j < n and j <= win_hi and (j - i) >= min_len]
 
     # T1 / 诊断用：全回合搜索首个持续 >=100ms 的有效起跳（不改变主评分窗口）
     t1_min_len = int(round(0.1 / dt))
@@ -100,7 +100,7 @@ def score_strict(trace, dt=0.002, early_reset=False, target_deg=90.0, straight=F
     }
 
     if not flights:
-        res.update(passed=False, strict_pass=False, landing=False, missing=True, fall=False,
+        res.update(passed=False, strict_pass=False, landing=False, missing=True, fall=bool(early_reset or z.min() < 0.25 or up.min() < 0.7),
                    fail_reasons=['missing_flight_window'] + (['early_reset'] if early_reset else []),
                    flight_ms=0.0, gap_ms=float('nan'), peak_N=float('nan'), flex_deg=float('nan'),
                    air_deg=float('nan'), final_deg=float('nan'))

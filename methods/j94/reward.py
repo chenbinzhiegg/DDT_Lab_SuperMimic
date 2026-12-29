@@ -30,7 +30,7 @@ def G(e, s):
 
 
 def P(e, s):
-    return torch.clamp(e / s, min=0.0) ** 2
+    return torch.clamp(e / s, min=0.0, max=4.0) ** 2
 
 
 def step_reward(s_prev, s_next, u_exec, sub_loads, bearing_prob, done_prob, target_rad, speed_cmd, go,
@@ -71,7 +71,7 @@ def step_reward(s_prev, s_next, u_exec, sub_loads, bearing_prob, done_prob, targ
     # orientation & yaw
     g_b = s_next[:, S_GRAV]
     up_z = torch.clamp(-g_b[:, 2], -1.0, 1.0)
-    tilt_deg = torch.rad2deg(torch.arccos(up_z))
+    tilt_deg = torch.rad2deg(torch.arccos(up_z if hard else up_z.clamp(-1 + 1e-6, 1 - 1e-6)))
     yaw_deg = torch.rad2deg(s_next[:, S_YAW])
     prev_yaw_deg = torch.rad2deg(s_prev[:, S_YAW])
     yaw_rate = (yaw_deg - prev_yaw_deg) / 0.02
