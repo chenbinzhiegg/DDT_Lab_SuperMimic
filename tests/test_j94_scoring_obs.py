@@ -314,5 +314,52 @@ class TestJ94Observation(unittest.TestCase):
         # hidden from policy: policy signature only takes history and intent (verified in policy tests)
 
 
+class EventStepExtractionTest(unittest.TestCase):
+    def test_reset_drop_not_liftoff_and_touch_localized(self):
+        from methods.j94.sim import _first_liftoff_ctrl, _first_touch_ctrl
+        L = 150
+        ld = np.zeros((L, 10, 2), dtype=np.float32)
+        # substeps 0..9 (control steps 0..1): reset drop airborne
+        # control steps 2..53: supported on ground
+        ld[:2] = 0.0
+        ld[2:54] = 200.0
+        # brief 80 ms bounce at control step 10 (40 substeps) -> must NOT count as liftoff
+        ld[10] = 0.0
+        ld[11] = 200.0
+        # main flight from control step 54 through control step 71 (180 ms? use 18 steps = 360 ms)
+        ld[54:72] = 0.0
+        # touchdown at control step 72, substep 4 (72.4 control steps)
+        ld[72, :4] = 0.0
+        ld[72, 4:] = 300.0
+        ld[73:] = 200.0
+        # small reflow later must not overwrite touch
+        ld[100:103] = 0.0
+        ls = _first_liftoff_ctrl(ld)
+        ts = _first_touch_ctrl(ld)
+        self.assertEqual(ls, 54)
+        self.assertEqual(ts, 72)
+        # walk episode with no >=100ms air returns None
+        ld_walk = np.full((150, 10, 2), 150.0, dtype=np.float32)
+        ld_walk[:1] = 0.0
+        self.assertIsNone(_first_liftoff_ctrl(ld_walk))
+        self.assertIsNone(_first_touch_ctrl(ld_walk))
+
+    def test_soft_reward_with_bearing_prob_grad(self):
+        from methods.j94.reward import init_reward_stage, step_reward
+        s = torch.zeros(4, 68)
+        s[:, 2] = 1.0
+        s[:, 5] = 1.0
+        s[:, 6] = 1.0
+        s[:, 3] = -1.0
+        r = init_reward_stage(4, 'cpu')
+        bp = torch.full((4, 2), 0.4, requires_grad=True)
+        u = torch.zeros(4, 8, requires_grad=True)
+        out, _, _, _ = step_reward(s, s, u, torch.ones(4, 10, 2) * 0.2, bp, None,
+                                   torch.zeros(4), torch.full((4,), 0.5), torch.ones(4), r, hard=False)
+        out.sum().backward()
+        self.assertIsNotNone(bp.grad)
+        self.assertTrue(torch.isfinite(bp.grad).all())
+
+
 if __name__ == '__main__':
     unittest.main()

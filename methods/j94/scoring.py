@@ -259,7 +259,7 @@ def score_strict(trace, dt=0.002, early_reset=False, target_deg=90.0, straight=F
 
 def score_j92_compat(trace):
     arr = np.asarray(trace, dtype=np.float64)
-    if arr.ndim != 2 or arr.shape[0] == 0 or not np.isfinite(arr).all():
+    if arr.ndim != 2 or arr.shape[0] < 1210 or not np.isfinite(arr).all():
         return dict(passed=False, missing=True)
     # landing.score expects 8 cols: left,right,z,v,yaw,up,knee,speed
     cols = np.column_stack([arr[:, 0], arr[:, 1], arr[:, 2], arr[:, 3], arr[:, 4], arr[:, 5], arr[:, 6], arr[:, 7]])

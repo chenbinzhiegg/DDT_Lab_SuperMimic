@@ -249,6 +249,23 @@ def pretrain_wm(wm, rb_train, device='cuda', steps=3000, batch=384, seed=42, log
                 elapsed_s=time.time() - t0)
 
 
+def detect_touchdown_substep(loads_N_2col, start_sub=0, win_sub=2, thresh_sum_N=30.0):
+    """Symmetric debounced touchdown detector on (N_sub, 2) loads in NEWTONS.
+
+    Touchdown is confirmed when total bilateral normal load >= thresh_sum_N for win_sub consecutive
+    substeps, preceded by an airborne sample (both wheels <5 N). Avoids treating 5 N micro-contact
+    solver jitter as landing; identical rule applied to true and predicted substep loads.
+    """
+    flat = np.asarray(loads_N_2col)
+    for i in range(int(start_sub), len(flat) - win_sub + 1):
+        air_win = flat[max(int(start_sub), i - 80):i]
+        if len(air_win) == 0 or not np.any((air_win[:, 0] < 5.0) & (air_win[:, 1] < 5.0)):
+            continue
+        if np.all(flat[i:i + win_sub].sum(axis=1) >= thresh_sum_N):
+            return int(i)
+    return None
+
+
 def verify_wm_holdout(wm, fix_dir, split_json, device='cuda', horizon_max=32):
     """§8.4 留出集验证：1/8/32 步按阶段分桶误差、保持预测对比、首次触地时刻 MAE、接触±100ms 样本数。"""
     from methods.j94.world_model import wm_window_loss
@@ -266,23 +283,10 @@ def verify_wm_holdout(wm, fix_dir, split_json, device='cuda', horizon_max=32):
     true_td_sub = []  # global array indexed by local entry
     for ep in val_eps_raw:
         ls = ep['liftoff_step']
-        ld = ep['loads_sub']  # (L,10,2)
+        ld = ep['loads_sub']  # (L,10,2) in N
         td_sub = None
         if ls is not None:
-            # liftoff substeps before first touch: search from ls control step onwards (first contact could be slightly after ls)
-            flat_air = (ld[ls:, :, 0] < 5.0) & (ld[ls:, :, 1] < 5.0) if False else None
-            both_air = ((ld[ls:, :, 0] < 5.0) & (ld[ls:, :, 1] < 5.0))
-            # first substep where any wheel >=5N after bilateral air observed
-            seen_air = False
-            for rel_c, Lc in enumerate(ld[ls:]):
-                for s_sub in range(10):
-                    if Lc[s_sub, 0] < 5.0 and Lc[s_sub, 1] < 5.0:
-                        seen_air = True
-                    elif seen_air:
-                        td_sub = (ls + rel_c) * 10 + s_sub
-                        break
-                if td_sub is not None:
-                    break
+            td_sub = detect_touchdown_substep(ld.reshape(-1, 2), start_sub=int(ls) * 10)
         local_idx = val_rb.next_ep_id
         true_td_sub.append(td_sub)
         val_rb.add_episode(ep)
@@ -425,26 +429,17 @@ def verify_wm_holdout(wm, fix_dir, split_json, device='cuda', horizon_max=32):
         s_cur = torch.from_numpy(ep['s'][t][None]).float().to(device)
         u_seq = torch.from_numpy(ep['u_wm'][t:t + 32][None]).float().to(device)
         ctx = torch.tensor([[(ep['mu'] - 1.0) * 10.0]], dtype=torch.float32, device=device)
-        pred_td_sub = None
-        was_air = False
+        pred_loads_all = []
         with torch.no_grad():
             for j in range(32):
                 s_cur, _, aux = wm.step(s_cur, u_seq[:, j], ctx)
-                sl = aux['sub_loads'][0].cpu().numpy() * 1000.0  # (10,2)
-                for s_sub in range(10):
-                    if sl[s_sub, 0] < 5.0 and sl[s_sub, 1] < 5.0:
-                        was_air = True
-                    elif was_air and sl[s_sub, 0] >= 5.0:
-                        # first touch: any wheel >=5N after predicted airborne substeps
-                        pred_td_sub = j * 10 + s_sub
-                        break
-                    if pred_td_sub is not None:
-                        break
-                if pred_td_sub is not None:
-                    break
+                pred_loads_all.append(aux['sub_loads'][0].cpu().numpy() * 1000.0)  # (10,2) N
+        pred_td_sub = detect_touchdown_substep(np.concatenate(pred_loads_all, axis=0), start_sub=0)
         if pred_td_sub is not None:
             n_with_pred_td += 1
-            td_pairs.append(abs(pred_td_sub - td_sub_true) * 0.002 * 1000.0)
+            # pred_td_sub is relative to rollout start t; convert to absolute substep before comparing with td_sub_true
+            abs_pred_td_sub = t * 10 + pred_td_sub
+            td_pairs.append(abs(abs_pred_td_sub - td_sub_true) * 0.002 * 1000.0)
     report['first_touchdown_time'] = dict(
         n_eval=n_total_td_eval, n_predicted_within_32steps=n_with_pred_td,
         mae_ms=float(np.mean(td_pairs)) if td_pairs else None,

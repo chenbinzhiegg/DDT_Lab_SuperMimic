@@ -6,6 +6,7 @@
 
 # Omniverse
 **/*.dmp
+MUJOCO_LOG.TXT
 **/.thumbs
 
 # No USD files allowed in the repo

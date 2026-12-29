@@ -21,7 +21,7 @@ def init_reward_stage(B, device, dtype=torch.float32):
         landed_once=z(), flight_reward_done=z(), jump_ever=z(),
         no_go_air_ms=z(), pen_no_go_done=z(), gap_L_ms=z(), gap_R_ms=z(),
         pen_gap_L_done=z(), pen_gap_R_done=z(), pen_bi_done=z(), fell_once=z(),
-        settled=z(),
+        settled=z(), t_ctrl=z(),
     )
 
 
@@ -46,6 +46,7 @@ def step_reward(s_prev, s_next, u_exec, sub_loads, bearing_prob, done_prob, targ
     B = s_next.shape[0]
     dev, dt = s_next.device, s_next.dtype
     st = {k: v for k, v in stage.items()}
+    st['t_ctrl'] = st['t_ctrl'] + 1.0
     load_th_norm = 0.005  # 5 N / 1000 N
 
     if hard:
@@ -53,6 +54,12 @@ def step_reward(s_prev, s_next, u_exec, sub_loads, bearing_prob, done_prob, targ
         air_prob = (air_wheel[:, :, 0] * air_wheel[:, :, 1]).mean(dim=1)  # fraction of substeps both <5N
         w_air_frac = air_wheel.mean(dim=1)                     # per-wheel air fraction in this 20ms interval
         bi_support_step = 1.0 - air_prob
+    elif bearing_prob is not None:
+        # Soft per-wheel bearing fraction predicted by WM (B,2 in [0,1]); unloaded fraction is its complement.
+        w_bear = torch.clamp(bearing_prob, 0.0, 1.0)
+        w_air_frac = 1.0 - w_bear
+        air_prob = w_air_frac[:, 0] * w_air_frac[:, 1]
+        bi_support_step = torch.clamp(1.0 - air_prob, 0.0, 1.0)
     else:
         # differentiable soft probabilities from predicted substep loads
         lN = sub_loads * 1000.0
@@ -100,11 +107,12 @@ def step_reward(s_prev, s_next, u_exec, sub_loads, bearing_prob, done_prob, targ
     r_wait = 1.0 * G(vx_fwd - speed_cmd, 0.2) - 2.0 * P(max_pre_next - 8.0, 5.0)
 
     # unrequested bilateral unload >40ms after initial settling -> penalty -10 once and end training episode
-    unrequested_active = (1.0 - go_eff) * st['settled'] * (1.0 - st['jump_ever'])
+    unrequested_active = (1.0 - go_eff) * (st['t_ctrl'] >= 15.0).to(dt) * (1.0 - st['jump_ever'])
+    after_init_window = (st['t_ctrl'] >= 15.0).to(dt)
     if hard:
-        no_go_ms = torch.where(air_prob > 0.5, st['no_go_air_ms'] + 20.0, torch.zeros_like(st['no_go_air_ms']))
+        no_go_ms = torch.where((air_prob > 0.5) & (after_init_window > 0.5), st['no_go_air_ms'] + 20.0, torch.zeros_like(st['no_go_air_ms']))
     else:
-        no_go_ms = (st['no_go_air_ms'] + 20.0) * air_prob
+        no_go_ms = (st['no_go_air_ms'] + 20.0) * air_prob * after_init_window
     st['no_go_air_ms'] = no_go_ms
     unrequested_cond = (no_go_ms > 40.0) & (st['pen_no_go_done'] < 0.5) & (unrequested_active > 0.5)
     if hard:

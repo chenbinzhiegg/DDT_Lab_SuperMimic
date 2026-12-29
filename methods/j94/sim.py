@@ -348,18 +348,51 @@ def run_j93_legacy(m_proto, frozen, driver=None, stage='C', mu=1.0, kick=0.0, se
 
 
 def _first_liftoff_ctrl(loads_sub):
-    af = ((loads_sub[:, :, 0] < 5.0) & (loads_sub[:, :, 1] < 5.0)).mean(axis=1)
-    idx = np.flatnonzero(af >= 0.5)
-    return int(idx[0]) if len(idx) else None
+    """First valid main liftoff control step: bilateral unloading sustained >=100 ms (50 substeps)
+    AFTER bilateral support has been established, so reset drop/settling is never a liftoff."""
+    loads_sub = np.asarray(loads_sub)
+    if loads_sub.ndim != 3 or loads_sub.shape[0] == 0:
+        return None
+    L = loads_sub.shape[0]
+    both_sup = ((loads_sub[:, :, 0] >= 5.0) & (loads_sub[:, :, 1] >= 5.0)).reshape(-1)
+    sup_idx = np.flatnonzero(both_sup)
+    if len(sup_idx) == 0:
+        return None
+    air = ((loads_sub[:, :, 0] < 5.0) & (loads_sub[:, :, 1] < 5.0)).reshape(-1)
+    n = L * 10
+    i = int(sup_idx[0]) + 1
+    while i < n:
+        if air[i]:
+            j = i
+            while j < n and air[j]:
+                j += 1
+            if j - i >= 50:
+                return int(i // 10)
+            i = j
+        else:
+            i += 1
+    return None
 
 
 def _first_touch_ctrl(loads_sub):
+    """First touchdown control step after valid liftoff: first substep at or after liftoff where the
+    continuous bilateral-air segment ends (at least one wheel >=5N), or after falling to touch."""
+    loads_sub = np.asarray(loads_sub)
     ls = _first_liftoff_ctrl(loads_sub)
     if ls is None:
         return None
-    any_load = (loads_sub[ls:, :, :] >= 5.0).any(axis=(1, 2))
-    idx = np.flatnonzero(any_load)
-    return int(ls + idx[0]) if len(idx) else None
+    L = loads_sub.shape[0]
+    air = ((loads_sub[:, :, 0] < 5.0) & (loads_sub[:, :, 1] < 5.0)).reshape(-1)
+    n = L * 10
+    # scan the exact >=100ms air segment containing liftoff from its start substep
+    i = ls * 10
+    while i < n and not air[i]:
+        i += 1
+    while i < n and air[i]:
+        i += 1
+    if i >= n:
+        return None
+    return int(min(L - 1, i // 10))
 
 
 def inverse_pd_norm_target(model_proto, sub_q, sub_dq, sub_tau, kp_per_step, kd_per_step=None, kd_wheel=0.6, amap_center=None, amap_half=None):
@@ -513,6 +546,7 @@ def run_j94_episode(m_proto, inf, action_center, action_half, manifest, i, targe
     states_boundary = [s_init]
     u_wm_list, u_exec_list, u_policy_list, ctrl_sent_list, ctrl_target_list = [], [], [], [], []
     reward_list, done_list, trunc_list, intent_list, go_enter_list, no_go_flag_list = [], [], [], [], [], []
+    reward_parts_tot = {}
     loads_intervals = []
     w_diff_target, w_diff_sent, calf_target, calf_sent = [], [], [], []
     yaw_est_list, tau_target_phys = [], []
@@ -549,7 +583,8 @@ def run_j94_episode(m_proto, inf, action_center, action_half, manifest, i, targe
         go_in = float(cs['go'][0].item())
         go_enter_list.append(go_in)
 
-        go_ext_val = (manifest.go_external(i, k) if go_ext_override is None else float(go_ext_override(k)))
+        go_ext_val = (1.0 if (start_override is not None and go_in > 0.5)
+                      else (manifest.go_external(i, k) if go_ext_override is None else float(go_ext_override(k))))
         rf_t = None
         if interface_mode == 'ref' and ref_b_seq is not None:
             rb_len = len(ref_b_seq)
@@ -566,7 +601,10 @@ def run_j94_episode(m_proto, inf, action_center, action_half, manifest, i, targe
         u_wm_arr = u_sent[0].numpy().copy()
 
         if perturb_hook is not None and hasattr(perturb_hook, 'before_step'):
-            perturb_hook.before_step(m, d, k, ctrl_sent_arr)
+            _ret = perturb_hook.before_step(m, d, k, ctrl_sent_arr)
+            if _ret is not None:
+                ctrl_sent_arr = np.asarray(_ret, dtype=np.float64).copy()
+                u_wm_arr = ((ctrl_sent_arr - np.asarray(action_center)) / np.asarray(action_half)).astype(np.float32)
         d.ctrl[:] = ctrl_sent_arr
         poses.append(d.qpos.copy())
         rows, info, sub_loads, sub_taus, sub_q, sub_dq = _physics_window(
@@ -623,15 +661,19 @@ def run_j94_episode(m_proto, inf, action_center, action_half, manifest, i, targe
                 torch.tensor([float(cs['go'][0].item())], dtype=torch.float32),
                 rstage, hard=True, no_go_mode=torch.tensor([1.0 if no_go_ep else 0.0]),
                 timeout_now=torch.tensor([1.0 if k == 149 else 0.0]), interface='task')
+            for pk, pv in parts.items():
+                reward_parts_tot[pk] = reward_parts_tot.get(pk, 0.0) + float(pv)
             reward_list.append(float(r_total[0].item()))
             fall_flag = (float(d.qpos[2]) < 0.25 or float(d.xmat[1, 8]) < 0.7)
             unreq_flag = bool(unreq_end[0].item() > 0.5)
-            done_k = bool(fall_flag or unreq_flag or nonfinite)
+            # Physical termination (done) is for real fall/nonfinite only; unrequested unload penalty stays
+            # a reward penalty (-10) so trajectories continue and record landing consequences (design §3.3).
+            done_k = bool(fall_flag or nonfinite)
             done_list.append(1.0 if done_k else 0.0)
             trunc_list.append(0.0)
-            if done_k and (terminate_on_fall or unreq_flag):
+            if done_k and terminate_on_fall:
                 early_reset = True
-                term_reason = ('unrequested_jump' if unreq_flag else ('nonfinite' if nonfinite else 'fall'))
+                term_reason = 'nonfinite' if nonfinite else 'fall'
                 break
         elif terminate_on_fall:
             fall_flag = (float(d.qpos[2]) < 0.25 or float(d.xmat[1, 8]) < 0.7)
@@ -699,6 +741,7 @@ def run_j94_episode(m_proto, inf, action_center, action_half, manifest, i, targe
             s=np.asarray(states_boundary[:L_run + 1], dtype=np.float32),
             u_wm=np.asarray(u_wm_list, dtype=np.float32),
             u_exec=np.asarray(u_exec_list, dtype=np.float32),
+            reward_parts_sum=reward_parts_tot,
             u_policy=np.asarray(u_policy_list, dtype=np.float32),
             ctrl_sent=np.asarray(ctrl_sent_list, dtype=np.float32),
             ctrl_target=np.asarray(ctrl_target_list, dtype=np.float32),
@@ -710,7 +753,8 @@ def run_j94_episode(m_proto, inf, action_center, action_half, manifest, i, targe
             target_rad=reward_target_rad, speed_mps=spd,
             fixed_intent=bool(fixed_intent), loads_sub=np.asarray(loads_intervals, dtype=np.float32),
             obs_cur=obs_arr.astype(np.float32), go_latch=go_latch_arr,
-            go_step=(None if (np.isnan(manifest.go_ms[i]) or go_ext_override is not None) else int(round(manifest.go_ms[i] / 20.0))),
+            go_step=(0 if (start_override is not None and go_enter_list and go_enter_list[0] > 0.5)
+                     else (None if (np.isnan(manifest.go_ms[i]) or go_ext_override is not None) else int(round(manifest.go_ms[i] / 20.0)))),
             no_go_mode=1.0 if no_go_ep else 0.0, interface=interface_tag, ref_id=-1,
             go_ms_nominal=float(manifest.go_ms[i]),
             liftoff_step=_first_liftoff_ctrl(np.asarray(loads_intervals)),

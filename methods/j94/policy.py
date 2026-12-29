@@ -174,7 +174,6 @@ def cstate_from_episode_prefix(inf, obs_ep, ctrl_sent_ep, go_ep, t0_indices, tar
     """
     B = len(t0_indices)
     dev = device
-    obs_arr = torch.tensor(np.stack([np.asarray(o, dtype=np.float32) for o in obs_ep]), device=dev)
     # Build hist BEFORE step t0 (frames t0-10 .. t0-1, padded at front with obs[0])
     hist_rows = []
     yaw_rows = []

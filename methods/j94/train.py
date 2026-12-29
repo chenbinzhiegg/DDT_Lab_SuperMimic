@@ -308,7 +308,7 @@ def wm_online_step(wm, opt_wm, rb, device, batch=384, horizon=8, rng=None):
     info = dict(info)
     info['wm_grad_norm'] = float(gnorm)
     info['bucket_counts'] = w['bucket_counts']
-    info['bucket_shortfalls'] = w['bucket_shortfalls']
+    info['bucket_shortfalls'] = w['shortfalls']
     return info
 
 
@@ -362,8 +362,12 @@ def full_actor_critic_step(pol, wm, rb, ref_bank, interface, device, opt_actor_t
     ah_t = torch.tensor(_ACTION_HALF, device=device, dtype=torch.float32)
 
     # Freeze WM weights and critic weights for actor backward (actor params keep gradients through WM)
+    # Clear stale .grad buffers on all modules so gradient-flow audit reflects ONLY this actor backward.
     for p in wm.parameters():
+        p.grad = None
         p.requires_grad_(False)
+    for p in pol.parameters():
+        p.grad = None
     critic = pol.critic_task if interface == 'task' else pol.critic_ref
     for p in critic.parameters():
         p.requires_grad_(False)
@@ -394,7 +398,7 @@ def full_actor_critic_step(pol, wm, rb, ref_bank, interface, device, opt_actor_t
             timeout_now = ((t0_arr + h + 1) >= 150).to(torch.float32)
             ref_next = rf_step[:, 0, :] if (interface == 'ref' and rf_step is not None) else None
             r_h, rstage, _, _ = step_reward(
-                s_cur, s_next, u_exec, aux['sub_loads'], None, None, target_rad_t, speed_t,
+                s_cur, s_next, u_exec, aux['sub_loads'], torch.sigmoid(aux['bearing_logits']), torch.sigmoid(term_logit), target_rad_t, speed_t,
                 cs_next['go'], rstage, hard=False, no_go_mode=no_go_t, timeout_now=timeout_now,
                 interface=interface, ref_next=ref_next)
 
@@ -501,7 +505,9 @@ _ACTION_HALF = None
 # ---------------------------------------------------------------------------
 
 def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, out_root='experiments/J94-v1',
-                 save_interval=250, initial_wm_only=100, smoke=False):
+                 save_interval=250, initial_wm_only=100, smoke=False,
+                 bc_prewarm_dir='experiments/J94-v1/prewarm', wm_prewarm_dir='experiments/J94-v1/prewarm_eventfix',
+                 dataset_dir='experiments/J94-v1/dataset_eventfix'):
     global _ACTION_CENTER, _ACTION_HALF
     arm_dir_name = 'J94-full' if arm == 'full' else 'R4'
     out_dir = Path(out_root) / arm_dir_name / str(seed) / 'run1'
@@ -523,8 +529,8 @@ def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, ou
     _ACTION_HALF = ah_np.copy()
 
     # Load shared pretrained snapshots (identical across full and R4 per seed)
-    bc_ckpt = torch.load(f'experiments/J94-v1/prewarm/bc_seed{seed}.pt', map_location='cpu', weights_only=False)
-    wm_ckpt = torch.load('experiments/J94-v1/prewarm/wm_pretrained.pt', map_location='cpu', weights_only=False)
+    bc_ckpt = torch.load(f'{bc_prewarm_dir}/bc_seed{seed}.pt', map_location='cpu', weights_only=False)
+    wm_ckpt = torch.load(f'{wm_prewarm_dir}/wm_pretrained.pt', map_location='cpu', weights_only=False)
 
     pol = J94Policy()
     pol.load_state_dict(bc_ckpt['policy_sd'])
@@ -545,8 +551,8 @@ def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, ou
     bc_opt = torch.optim.Adam(list(pol.task_encoder.parameters()) + list(pol.ref_encoder.parameters())
                               + list(pol.decoder.parameters()), lr=lr, betas=(0.9, 0.95))
 
-    bc_pool = BCPool('experiments/J94-v1/dataset/fixed', 'experiments/J94-v1/dataset/split.json')
-    ref_bank = RefBank('experiments/J94-v1/dataset/fixed', 'experiments/J94-v1/dataset/split.json')
+    bc_pool = BCPool(f'{dataset_dir}/fixed', f'{dataset_dir}/split.json')
+    ref_bank = RefBank(f'{dataset_dir}/fixed', f'{dataset_dir}/split.json')
 
     rb = ReplayBuffer(capacity=120000)
     tracker = ReturnBinTracker()
@@ -701,6 +707,7 @@ def run_training(arm='full', seed=42, updates=3000, device='cuda', workers=4, ou
                    batch_strict_pass=int(sum(sm['strict_pass'] for _, sm in collected)),
                    batch_j92_pass=int(sum(sm['j92_pass'] for _, sm in collected)),
                    batch_mean_reward=float(np.mean([sm['reward'] for _, sm in collected])),
+                   batch_reward_parts={k2: float(np.mean([ep.get('reward_parts_sum', {}).get(k2, 0.0) for ep, _ in collected])) for k2 in ('always', 'wait', 'flight', 'touch', 'post', 'reflow', 'fall', 'ref')},
                    mean_steps=float(np.mean([sm['steps'] for _, sm in collected])),
                    wm_state_mse=(wm_info['state_mse'] if wm_info else None),
                    wm_load_sub_huber=(wm_info['sub_huber'] if wm_info else None),
