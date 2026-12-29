@@ -1,5 +1,9 @@
 # DDT_Lab_SuperMimic · 从鱼书到 D1H
 
+[当前任务](STATUS.md) · [历史任务](docs/task-history.md) · [交接卡](AI_TODO.md)
+
+切换任务时，先将旧任务追加到历史任务文档，再更新当前任务。
+
 [J94 实验设计与执行交接](docs/13_J94实验设计.md) · [预注册参数](configs/j94-design.json) · 仅设计，尚未运行
 
 [J93 起跳与转体实验](docs/12_J93起跳与转体.md) · [D 组回放](docs/media/j93d-turn.mp4) · [配对测试数据](docs/j93-results.csv)
