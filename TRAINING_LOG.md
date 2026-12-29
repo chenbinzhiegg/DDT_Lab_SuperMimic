@@ -1,5 +1,7 @@
 # D1H 训练日志
 
+[J92 实验与独立评测](docs/11_J92落地与转体.md) · [原地落地对照](docs/media/j92-landing.mp4) · [90° 转体对照](docs/media/j92-turn.mp4)
+
 [2026-12-29 · 前进跳跃转体 90° 实验](docs/10_跳跃转体90.md) · [无噪声回放](docs/media/j91-seed43-clean100.mp4)
 
 **2026-12-18 · Linux / MuJoCo 3.16.0 · EGG 模型 · 训练种子 42、43、44**
