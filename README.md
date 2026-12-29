@@ -1,5 +1,7 @@
 # DDT_Lab_SuperMimic · 从鱼书到 D1H
 
+[2026-12-29 · 前进跳跃转体 90° 实验](docs/10_跳跃转体90.md) · [无噪声回放](docs/media/j91-seed43-clean100.mp4)
+
 [Mac 实验指南](docs/Mac实验指南.md) · [统一配置](configs/d1h.json)
 
 [训练日志 · 四项成果与视频](TRAINING_LOG.md) · [视频索引](docs/media/README.md) · [AI 持续待办与 Linux 交接](AI_TODO.md) · [协作入口](AGENTS.md)

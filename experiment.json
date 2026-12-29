@@ -1,0 +1,5 @@
+{
+  "robot": "d1h", "terrain": "flat", "method": "supermimic", "task": "jump90",
+  "forward": true, "seed": 42, "envs": 4, "iterations": 100, "save_every": 20,
+  "batch": 64, "eval_seed": 9100, "eval_count": 32
+}
