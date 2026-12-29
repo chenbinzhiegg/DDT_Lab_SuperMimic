@@ -1,0 +1,52 @@
+{
+  "id": "J94-v1",
+  "status": "design_only",
+  "base_revision": "a79b7c5d5acc1514800fd0ff5df9a3b948061a8d",
+  "task": {"speed_mps": 0.5, "yaw_deg": 90, "episode_s": 3, "control_ms": 20, "nominal_go_ms": 520},
+  "local": {
+    "physics_ms": 2, "history": 10, "action_dim": 8, "wheel_cmd_limit_rad_s": 30,
+    "wheel_torque_Nm": 12, "leg_torque_Nm": 80,
+    "kp": [600,400,400,0], "kd": [8,8,8,0.6],
+    "air_search_ms": [1000,2200], "load_N": 5, "min_air_ms": 250,
+    "max_gap_exclusive_ms": 40, "max_bilateral_reflight_ms": 0,
+    "max_peak_exclusive_N": 1350, "min_flex_exclusive_rad": 0.12,
+    "air_deg": [85,95], "final_deg": [85,95], "max_pre_deg": 10, "max_post_deg": 10,
+    "forward_probe_ms_before_liftoff": [300,100], "forward_mps": [0.35,0.65]
+  },
+  "train": {
+    "seeds": [42,43,44], "primary_online_arms": ["J94-full","R4"], "optional_arm": "J94-noV", "reference_seed": 94101,
+    "updates": 3000, "initial_model_only_updates": 100,
+    "episodes_per_update": 4, "replay_transitions": 120000,
+    "world_horizon": 8, "actor_horizon": 32, "world_batch": 384, "actor_batch": 128,
+    "learning_rate": 0.0002, "gamma": 0.99, "lambda": 0.95,
+    "critic_epochs": 5, "critic_minibatches": 4, "save_interval": 250,
+    "fixed_intent_fraction_after_1200_given_request": 0.2,
+    "go_ms": [400,460,520,580,640], "no_go_fraction": 0.1
+  },
+  "development": {"quick_seed": 94121, "quick_count": 32, "selection_seed": 94122, "selection_count": 64},
+  "evaluation": {
+    "clean": {"seed": 94200, "count": 1},
+    "physics": {"seed": 94201, "count": 256},
+    "sensors_1": {"seed": 94202, "count": 256},
+    "sensors_2": {"seed": 94203, "count": 256},
+    "combined": {"seed": 94204, "count": 256},
+    "timing": {"seed": 94205, "blocks": 64, "go_ms": [420,520,620,null]},
+    "takeoff_load": {"seed": 94208, "blocks": 64, "torque_fraction": 0.8},
+    "touchdown": {"seed": 94206, "blocks": 64, "vertical_kick_mps": [-0.25,0.25]},
+    "bootstrap_seed": 94207, "bootstrap_repeats": 10000,
+    "min_pass_per_primary_group": 231, "max_retap": 0, "max_bilateral_reflight": 0
+  },
+  "baselines": {
+    "J93-42": ["experiments/J93-42/30.pt","9c4531d7da3d28e4c9c94771d51f84819cff58ba11172068729c5b0c2a3b8b42"],
+    "J93-43": ["experiments/J93-43/120.pt","ac5c2c93c39f3e91a4141da16b5fea944d3067e401dfbd0700a857506f34de47"],
+    "J93-44": ["experiments/J93-44/90.pt","72e576c634ab437bfd28cfa654338d44ebcb863e6aadc64aec4fce06fc62b6fe"],
+    "J92-A3": ["experiments/J92A3-43/5.pt","f86586bf871d23dd74a359f8bf4bdad48800b56daf3381ce2ebb6e2fda18f04e"],
+    "J92-B": ["experiments/J92B-43/5.pt","ef9b8f545b0bc2dc1a8e3f012f446d3dafd2eeec30a252983d0f6edfaedb49fb"],
+    "J92-C": ["experiments/J92C-44/95.pt","f40ea860434d096296a2f5085450ebc9bb78d686bce902dc2a732803dd0cdb02"]
+  },
+  "egg": {
+    "benchmark": "D1H-Spin90-v1.0", "revision": "3acf68c38c07cb6468c0ff99869c38bb8839c4a2",
+    "baseline": "B3", "sha256": "73c9cde0e988e45ba1693e66ecd4d09b10a6b2a060f8f441a6c8ea5b4132dae1",
+    "clean": [42,16,16], "test1": [18609,256,231], "test2": [19609,256,231]
+  }
+}

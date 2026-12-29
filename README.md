@@ -1,5 +1,7 @@
 # DDT_Lab_SuperMimic · 从鱼书到 D1H
 
+[J94 实验设计与执行交接](docs/13_J94实验设计.md) · [预注册参数](configs/j94-design.json) · 仅设计，尚未运行
+
 [J93 起跳与转体实验](docs/12_J93起跳与转体.md) · [D 组回放](docs/media/j93d-turn.mp4) · [配对测试数据](docs/j93-results.csv)
 
 [J92 实验与独立评测](docs/11_J92落地与转体.md) · [原地落地对照](docs/media/j92-landing.mp4) · [90° 转体对照](docs/media/j92-turn.mp4)
