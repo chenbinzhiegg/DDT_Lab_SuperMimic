@@ -82,7 +82,7 @@ def obs(d,prev,peak,support,turn,s=None):
 
 
 @torch.no_grad()
-def simulate(m,stage,policy=None,mu=1.,kick=0.,rng=None,soft=False,blend=False,sensor=None):
+def simulate(m,stage,policy=None,mu=1.,kick=0.,rng=None,soft=False,blend=False,sensor=None,launch=None):
     m.geom_friction[:,0] = mu
     ids = [1,2,5,6]
     m.actuator_gainprm[ids,0] = 400
@@ -144,6 +144,8 @@ def simulate(m,stage,policy=None,mu=1.,kick=0.,rng=None,soft=False,blend=False,s
             bend = .55*prev*(1-(i-END)/20)
             a[[1,5]] = .8+bend/2
             a[[2,6]] = -1.5-bend
+        if launch is not None and 30<=i<END:
+            launch(i,d,measured,a)
         d.ctrl[:] = a
         if rng is None:
             poses.append(d.qpos.copy())
